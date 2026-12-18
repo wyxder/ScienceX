@@ -24,6 +24,19 @@ const users = [
     plan: 'pro',
     created_at: daysAgo(320),
   },
+  {
+    // 演示审批人：高风险提案双签需要两名不同审批人（角色由 rsi/roles.js 预置推导）
+    id: 'u2',
+    email: 'approver@sciencex.cn',
+    password: 'scrypt$8663751b902994fe0c07bfdb2b92f20c$7b9ca56210502020e31470d8f7179eb99811ce952681f01c32deb3cfd8f8db63b7760b1c1bd1693a4dd747f84a3452ccdb811dd5fba86a446dd212f08dcd8902',
+    name: '林岚',
+    title: '质量负责人 · 审批人',
+    avatar: '',
+    research_tags: [],
+    lang: 'zh',
+    plan: 'team',
+    created_at: daysAgo(180),
+  },
 ];
 
 const sessions = new Map(); // token -> { user_id, expires_at }
@@ -898,12 +911,22 @@ const dataDir = resolveDataDir();
 const dataFile = path.join(dataDir, 'store.json');
 const evalRuns = [];
 const evalBaselines = [];
+// RSI 自进化评测闭环：失败样本 / 失败归因 / 优化提案 / 影子回归报告 / 发布记录 / 审计流水 / 策略版本
+const rsiSamples = [];
+const rsiAttributions = [];
+const rsiProposals = [];
+const rsiShadowReports = [];
+const rsiReleases = [];
+const rsiAuditLogs = [];
+const rsiPolicyVersions = [];
 
 const persistedCollections = {
   users, customModels, conversations, documents, projects, teams, knowledgeBases,
   experiments, charts, submissionTracks, manuscripts, reviewReports, adviceRecords,
   researchMemories, usageRecords, orders, subscription,
   evalRuns, evalBaselines,
+  rsiSamples, rsiAttributions, rsiProposals, rsiShadowReports,
+  rsiReleases, rsiAuditLogs, rsiPolicyVersions,
 };
 
 function hydrate() {
@@ -943,4 +966,6 @@ module.exports = {
   skills, mcpServers, usageRecords, orders, subscription, plans, auditLogs, papersDaily,
   recentOutputs, tasks, researchMemories, id, now, daysAgo, daysAhead, persist, flush,
   evalRuns, evalBaselines,
+  rsiSamples, rsiAttributions, rsiProposals, rsiShadowReports,
+  rsiReleases, rsiAuditLogs, rsiPolicyVersions,
 };

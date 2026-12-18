@@ -140,6 +140,156 @@ body('post', '/harness/eval/runs/:id/baseline', obj({
 query('/harness/eval/gates', obj({ suite_id: short.optional() }));
 query('/harness/eval/overview', obj({ suite_id: short.optional() }));
 
+/* ---------- RSI 自进化评测闭环契约（R1–R29）：未注册的 GET query / POST body 会被 validate 清空 ---------- */
+const rsiScene = z.enum(['workbench', 'document', 'review', 'writing', 'chart']);
+const rsiSource = z.enum(['eval_case', 'online_badcase', 'user_feedback', 'manual']);
+const rsiPatchType = z.enum(['prompt', 'retrieval', 'routing', 'guard']);
+const rsiRisk = z.enum(['low', 'medium', 'high']);
+const rsiEvidence = z.array(obj({
+  quote: z.string().trim().min(1).max(500),
+  located_in: z.enum(['question', 'actual_summary', 'expected_gap', 'content']).optional(),
+  offset: z.number().int().min(0).optional(),
+})).max(5);
+const rsiQuestion = z.string().trim().min(1).max(2000);
+
+body('post', '/rsi/samples', obj({
+  source: rsiSource,
+  scene: rsiScene,
+  run_id: id.optional(),
+  case_id: short.optional(),
+  session_id: id.optional(),
+  turn_id: short.optional(),
+  question: rsiQuestion,
+  actual_summary: z.string().trim().max(4000).default(''),
+  expected_gap: z.string().trim().max(2000).optional(),
+  content_level: z.enum(['summary', 'full']).optional(),
+  content: z.string().max(20000).optional(),
+  failure_signals: tags.optional(),
+}));
+query('/rsi/samples', obj({
+  source: rsiSource.optional(),
+  scene: rsiScene.optional(),
+  status: z.enum(['active', 'revoked']).optional(),
+  attribution_status: z.enum(['pending', 'pending_confirm', 'concluded', 'overridden', 'unattributed']).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).max(50).optional(),
+}));
+body('post', '/rsi/samples/:id/revoke', obj({ reason: z.string().trim().min(1).max(500) }));
+
+body('post', '/rsi/attributions/run', obj({
+  sample_ids: z.array(id).min(1).max(200),
+  mode: z.enum(['auto', 'rule_only']).optional(),
+}));
+query('/rsi/attributions', obj({
+  status: z.enum(['pending', 'pending_confirm', 'concluded', 'overridden', 'invalid']).optional(),
+  category: z.enum(['prompt_instruction_ambiguous', 'retrieval_recall_insufficient', 'tool_param_error', 'model_capability_limit', 'data_quality', 'eval_rubric_mismatch']).optional(),
+  method: z.enum(['rule', 'model', 'manual']).optional(),
+  sample_id: id.optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).max(50).optional(),
+}));
+body('post', '/rsi/attributions/:id/override', obj({
+  category: z.enum(['prompt_instruction_ambiguous', 'retrieval_recall_insufficient', 'tool_param_error', 'model_capability_limit', 'data_quality', 'eval_rubric_mismatch']),
+  evidence: rsiEvidence.optional(),
+  confidence: z.number().min(0).max(1),
+  reason: z.string().trim().min(1).max(500),
+}));
+
+query('/rsi/strategy-space', obj({}));
+
+body('post', '/rsi/proposals', obj({
+  attribution_ids: z.array(id).min(1).max(20),
+  patch_type: rsiPatchType,
+  target_key: short,
+  target_keys: z.array(short).max(10).optional(),
+  target_digest: z.string().min(1).max(200),
+  diff: obj({
+    before: z.union([z.string().max(2000), z.number()]),
+    after: z.union([z.string().max(2000), z.number()]),
+  }),
+  expected_impact: obj({
+    metric: short,
+    delta_target: z.number().min(-1).max(1),
+    guard_risks: tags.optional(),
+  }),
+  rollback_plan: obj({
+    target_version_no: z.number().int().min(1),
+    method: z.literal('switch_version'),
+  }),
+  risk_reported: rsiRisk.optional(),
+  parallel_of: id.optional(),
+  note: z.string().trim().max(500).optional(),
+}));
+query('/rsi/proposals', obj({
+  status: z.enum(['draft', 'review', 'needs_review', 'approved', 'rejected', 'published', 'rolled_back']).optional(),
+  risk: rsiRisk.optional(),
+  patch_type: rsiPatchType.optional(),
+  target_key: short.optional(),
+  created_by: id.optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).max(50).optional(),
+}));
+body('post', '/rsi/proposals/:id/submit', obj({ expected_version: z.number().int().min(1).optional() }));
+body('post', '/rsi/proposals/:id/approvals', obj({
+  decision: z.enum(['approve', 'reject']),
+  reason: z.string().trim().max(500).optional(),
+  expected_version: z.number().int().min(1).optional(),
+}));
+
+body('post', '/rsi/proposals/:id/shadow-runs', obj({
+  mode: z.enum(['template', 'live']).optional(),
+  suite_id: short.optional(),
+  baseline_id: id.optional(),
+  sample_ratio: z.number().min(0.1).max(1).optional(),
+  model: short.optional(),
+  seed: z.number().int().min(0).max(999999).optional(),
+}));
+
+body('post', '/rsi/proposals/:id/publish', obj({
+  reason: z.string().trim().min(1).max(500),
+  expected_version: z.number().int().min(1).optional(),
+  confirmed_by: z.array(id).max(10).optional(),
+}));
+body('post', '/rsi/releases/:id/rollback', obj({
+  reason: z.string().trim().min(1).max(500),
+  expected_version: z.number().int().min(0).optional(),
+}));
+query('/rsi/releases', obj({
+  proposal_id: id.optional(),
+  status: z.enum(['published', 'abnormal', 'rolled_back', 'rollback_failed']).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).max(50).optional(),
+}));
+query('/rsi/policy-versions', obj({}));
+
+query('/rsi/audit', obj({
+  proposal_id: id.optional(),
+  actor_id: id.optional(),
+  action: short.optional(),
+  from: z.string().max(40).optional(),
+  to: z.string().max(40).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).max(200).optional(),
+}));
+query('/rsi/audit/export', obj({
+  format: z.enum(['csv', 'jsonl']).optional(),
+  proposal_id: id.optional(),
+  actor_id: id.optional(),
+  action: short.optional(),
+  from: z.string().max(40).optional(),
+  to: z.string().max(40).optional(),
+}));
+body('delete', '/rsi/audit/:id', obj({}));
+
+query('/rsi/overview', obj({}));
+query('/rsi/config', obj({}));
+body('patch', '/rsi/config', obj({
+  gain_threshold: z.number().min(0).max(1).optional(),
+  guard_tolerance: z.number().min(0).max(1).optional(),
+  direction_threshold: z.number().min(0).max(1).optional(),
+  dual_sign_enabled: z.boolean().optional(),
+}));
+
 
 function getContract(method, path) {
   const schemas = { ...(contracts[method + ' ' + path] || {}) };

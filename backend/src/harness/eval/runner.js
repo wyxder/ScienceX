@@ -12,6 +12,7 @@ function abortError() {
 
 /**
  * 纯执行器：逐题执行、模板/live 模式适配、逐题回调、取消
+ * templateReply 为可选注入点（影子回归用）；默认值与改造前逐字节一致，现有调用点不传参。
  */
 async function runSuite({
   suite,
@@ -20,9 +21,13 @@ async function runSuite({
   signal = null,
   timeoutMs = 60000,
   onProgress = null,
+  templateReply = null,
 }) {
   const results = [];
   const cases = suite.cases || [];
+  const replyOf = typeof templateReply === 'function'
+    ? templateReply
+    : (messages, scene) => generateReply(messages, scene);
 
   for (const [index, item] of cases.entries()) {
     if (signal?.aborted) throw abortError();
@@ -31,7 +36,7 @@ async function runSuite({
     const startedAt = Date.now();
 
     // 1. 模板模式运行
-    const templateText = generateReply(messages, item.scene);
+    const templateText = replyOf(messages, item.scene);
     const templateScore = score(templateText, item.expected);
     const template = {
       status: 'completed',

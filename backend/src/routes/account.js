@@ -6,6 +6,7 @@ const { ACCESS_TTL_MS, REFRESH_TTL_MS, createSignedToken, verifySignedToken, has
 const gateway = require('../lib/model-gateway');
 const ai = require('../lib/ai');
 const { canAccess } = require('../lib/access');
+const { resolveRoles } = require('../rsi/roles');
 const { rateLimit } = require('../lib/rate-limit');
 const authenticatedLimits = new Map();
 function continueAuthenticated(req, res, next) {
@@ -76,7 +77,7 @@ router.post('/auth/login', (req, res) => {
   if (!user) return errors.param(res, '邮箱或密码错误（演示账号 demo@sciencex.cn / 123456）');
   const { token, refreshToken } = issueSession(user);
   const { password: _p, ...profile } = user;
-  ok(res, { token, refresh_token: refreshToken, user: profile });
+  ok(res, { token, refresh_token: refreshToken, user: { ...profile, roles: resolveRoles(user) } });
 });
 
 router.post('/auth/register', (req, res) => {
@@ -91,7 +92,7 @@ router.post('/auth/register', (req, res) => {
   store.users.push(user);
   const { token, refreshToken } = issueSession(user);
   const { password: _p, ...profile } = user;
-  ok(res, { token, refresh_token: refreshToken, user: profile }, '注册成功');
+  ok(res, { token, refresh_token: refreshToken, user: { ...profile, roles: resolveRoles(user) } }, '注册成功');
 });
 
 router.post('/auth/refresh', (req, res) => {
@@ -123,7 +124,7 @@ router.post('/auth/logout', auth, (req, res) => {
 /* ---------- 用户资料 REQ-USER-01 ---------- */
 router.get('/user/profile', auth, (req, res) => {
   const { password, ...profile } = req.user;
-  ok(res, profile);
+  ok(res, { ...profile, roles: resolveRoles(req.user) });
 });
 
 router.put('/user/profile', auth, (req, res) => {
@@ -132,7 +133,7 @@ router.put('/user/profile', auth, (req, res) => {
     if (req.body?.[field] !== undefined) req.user[field] = req.body[field];
   }
   const { password, ...profile } = req.user;
-  ok(res, profile, '资料已更新');
+  ok(res, { ...profile, roles: resolveRoles(req.user) }, '资料已更新');
 });
 
 /* ---------- 模型管理 REQ-USER-02 / REQ-CHAT-02 ---------- */
