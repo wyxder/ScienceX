@@ -230,3 +230,59 @@
     min-height: 40px;
   }
 }
+/* ---------- RSI 自进化闭环（仅新增 .sx-quality-evo-* 前缀，复用既有变量与语义色） ---------- */
+.sx-quality-evo-diff {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.sx-quality-evo-diff .sx-quality-pre {
+  margin: 0;
+  max-height: 160px;
+}
+
+.sx-quality-evo-check {
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--bg-deep);
+  border: 1px solid var(--line);
+}
+
+.sx-quality-evo-audit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sx-quality-evo-audit-row {
+  display: flex;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sx-quality-evo-audit-row:last-child {
+  border-bottom: none;
+}
+
+.sx-quality-evo-audit-time {
+  flex: none;
+  width: 96px;
+  font-size: 12px;
+  color: var(--muted);
+  font-family: var(--font-mono, monospace);
+}
+
+@media (max-width: 768px) {
+  .sx-quality-evo-diff {
+    grid-template-columns: 1fr;
+  }
+  .sx-quality-evo-audit-row {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .sx-quality-evo-audit-time {
+    width: auto;
+  }
+}

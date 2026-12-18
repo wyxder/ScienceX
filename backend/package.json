@@ -7,9 +7,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --require ./test/env.cjs --test test/api.test.js test/ai.test.js test/ai-services.test.js test/persistence.test.js test/routes.contract.test.js test/harness.eval.test.js",
-    "coverage": "c8 --check-coverage --lines 55 --functions 50 --branches 60 --reporter text-summary node --require ./test/env.cjs --test test/api.test.js test/ai.test.js test/ai-services.test.js test/persistence.test.js test/routes.contract.test.js test/harness.eval.test.js",
-    "eval:ai": "node eval/run.js"
+    "test": "node --require ./test/env.cjs --test test/api.test.js test/ai.test.js test/ai-services.test.js test/persistence.test.js test/routes.contract.test.js test/harness.eval.test.js test/rsi.audit.test.js test/rsi.attribution.test.js test/rsi.contract.test.js test/rsi.proposal.test.js test/rsi.shadow.test.js test/rsi.release.test.js",
+    "coverage": "c8 --check-coverage --lines 55 --functions 50 --branches 60 --reporter text-summary node --require ./test/env.cjs --test test/api.test.js test/ai.test.js test/ai-services.test.js test/persistence.test.js test/routes.contract.test.js test/harness.eval.test.js test/rsi.audit.test.js test/rsi.attribution.test.js test/rsi.contract.test.js test/rsi.proposal.test.js test/rsi.shadow.test.js test/rsi.release.test.js",
+    "eval:ai": "node eval/run.js",
+    "rsi:seed": "node --require ./test/env.cjs -e \"require('./src/rsi/seed').seedDemo().then(r => console.log(JSON.stringify({ proposal: r.proposal.id, report: r.report.id, gain: r.report.gain, version: r.policy_version.version_no })))\""
   },
   "engines": {
     "node": ">=18"

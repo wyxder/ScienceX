@@ -9,19 +9,23 @@ import { EvalRunList } from '../components/quality/EvalRunList';
 import { EvalRunDetail } from '../components/quality/EvalRunDetail';
 import { BaselineGatePanel } from '../components/quality/BaselineGatePanel';
 import { RunEvalModal } from '../components/quality/RunEvalModal';
+import { EvolutionWorkspace } from '../components/quality/evolution/EvolutionWorkspace';
 import '../styles/quality.css';
 
-type QualityTab = 'dashboard' | 'runs' | 'gates';
-const TAB_KEYS: QualityTab[] = ['dashboard', 'runs', 'gates'];
+type QualityTab = 'dashboard' | 'runs' | 'gates' | 'evolution';
+const TAB_KEYS: QualityTab[] = ['dashboard', 'runs', 'gates', 'evolution'];
 
 export default function Quality() {
   const [params, setParams] = useSearchParams();
 
   const rawTab = params.get('tab') as QualityTab | null;
   const runId = params.get('run') || '';
-  // 如果 URL 中有 run=evr_xxx 则自动把 tab 视为 runs
+  const proposalId = params.get('proposal') || '';
+  // run= 深链强制切到 runs；proposal= 深链强制切到 evolution
   const tab: QualityTab = runId
     ? 'runs'
+    : proposalId
+    ? 'evolution'
     : rawTab && TAB_KEYS.includes(rawTab)
     ? rawTab
     : 'dashboard';
@@ -67,6 +71,8 @@ export default function Quality() {
     const nextTab = k as QualityTab;
     if (nextTab === 'runs' && runId) {
       setParams({ tab: nextTab, run: runId }, { replace: true });
+    } else if (nextTab === 'evolution' && proposalId) {
+      setParams({ tab: nextTab, proposal: proposalId }, { replace: true });
     } else {
       setParams({ tab: nextTab }, { replace: true });
     }
@@ -78,6 +84,14 @@ export default function Quality() {
 
   const closeRun = () => {
     setParams({ tab: 'runs' }, { replace: true });
+  };
+
+  const openProposal = (id: string) => {
+    setParams({ tab: 'evolution', proposal: id }, { replace: true });
+  };
+
+  const closeProposal = () => {
+    setParams({ tab: 'evolution' }, { replace: true });
   };
 
   if (boot === 'loading') {
@@ -106,6 +120,7 @@ export default function Quality() {
     { key: 'dashboard', label: '质量看板' },
     { key: 'runs', label: '运行记录' },
     { key: 'gates', label: '基线与门禁' },
+    { key: 'evolution', label: '自进化闭环' },
   ];
 
   return (
@@ -181,6 +196,15 @@ export default function Quality() {
             suiteId={suiteId}
             refreshKey={refreshKey}
             onOpenRun={openRun}
+          />
+        )}
+
+        {tab === 'evolution' && (
+          <EvolutionWorkspace
+            openProposalId={proposalId}
+            refreshKey={refreshKey}
+            onOpenProposal={openProposal}
+            onCloseProposal={closeProposal}
           />
         )}
       </div>

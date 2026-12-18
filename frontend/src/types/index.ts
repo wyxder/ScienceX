@@ -27,6 +27,8 @@ export interface User {
   title: string;
   research_tags: string[];
   plan: 'free' | 'pro' | 'team' | 'enterprise';
+  /** RSI 闭环角色（后端兜底推导后返回）：viewer / engineer / approver / admin */
+  roles?: string[];
   institution?: string;
   created_at?: string;
 }

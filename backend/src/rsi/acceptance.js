@@ -72,7 +72,9 @@ function evaluate(report, config = getRsiConfig()) {
   const failedChecks = checks.filter((check) => !check.pass);
 
   let conclusion;
-  if (report.status !== 'completed' || report.conclusion === 'undetermined') {
+  const statusUnknown = Boolean(report.status) && report.status !== 'completed';
+  const conclusionUnknown = report.status === 'completed' && report.conclusion === 'undetermined';
+  if (statusUnknown || conclusionUnknown) {
     conclusion = 'undetermined';
   } else if (failedChecks.length === 0) {
     conclusion = 'passed';
@@ -85,7 +87,7 @@ function evaluate(report, config = getRsiConfig()) {
     if (check.code === 'guard') return 'GUARD_EXCEEDED';
     return 'REDLINE_FAILED';
   });
-  if (report.status !== 'completed') blockers.push('REPORT_NOT_COMPLETED');
+  if (statusUnknown) blockers.push('REPORT_NOT_COMPLETED');
 
   return {
     report_id: report.id,

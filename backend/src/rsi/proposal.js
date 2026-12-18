@@ -248,6 +248,16 @@ function transition(proposalId, action, payload = {}, actor = {}) {
 
 function submit(proposalId, payload = {}, actor = {}) {
   const proposal = findProposal(proposalId);
+  // 幂等：已处于待审状态时重复提交不产生状态变更与重复审计
+  if (proposal.status === 'review') {
+    return {
+      proposal_id: proposal.id,
+      status: proposal.status,
+      state_version: proposal.state_version,
+      dual_sign: computeDualSign(proposal),
+      idempotent: true,
+    };
+  }
   if (!['draft', 'needs_review'].includes(proposal.status)) {
     throw rsiError('PROPOSAL_STATE_CONFLICT', { current_status: proposal.status });
   }
