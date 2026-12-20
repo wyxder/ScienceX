@@ -221,7 +221,7 @@ erDiagram
   rsiProposals ||--o{ rsiAuditLogs : "proposal_id"
 ```
 
-### 2.6 架构图生成提示词（横版 16:9 · 端到端）
+### 2.6 架构图生成提示词（横版 16:9 · 端到端 · 科研教育风格）
 
 > 用途：把 2.1 的逻辑主图转成一张可直接放进文档首页 / 答辩 PPT / 路演大屏的**横版成品图**。
 > 用法：整段复制到支持中文的绘图模型（Gemini、GPT-Image、即梦、通义万相等）；Midjourney 用英文版 + `--ar 16:9`。
@@ -229,43 +229,66 @@ erDiagram
 **中文主提示词（推荐，直接复制）**
 
 ```text
-绘制一张横向 16:9 的「RSI 自进化闭环 · 端到端网络流程架构图」，用于技术文档与答辩 PPT。
-风格：扁平矢量信息图（flat vector infographic），浅色底 #F7F9FC，深灰文字 #1F2A37，
-细描边、圆角矩形、留白均衡；不要 3D、不要玻璃拟态、不要照片质感、不要渐变噪点。
+绘制一张横向 16:9 的「RSI 自进化闭环 · 端到端网络流程架构图」，用于科研技术文档首页、答辩 PPT 与教学讲解。
+主题气质：科研期刊插图 / 教科书信息图（scholarly figure），克制、严谨、可读性优先；
+扁平矢量 + 细线稿，白纸质感，不炫技。
 
-【版式】从左到右一条主流程带，8 个等宽圆角节点水平贯穿画面约 90% 宽度，
-节点之间用统一粗细的实线箭头连接，箭头方向单一（左→右），不出现交叉与回头箭头压字。
-主流程带下方是一条通栏「数据与治理底座」横条；主流程带上方是一条细窄的「人机边界」标注带。
+【画幅与留白】3840×2160（16:9），四周 8% 安全留白；版面自左向右阅读，重力稳定，不居中堆叠。
 
-【主流程 8 节点，节点内文字只用短标签，横排不换行】
-1 失败采集｜四来源归一
-2 规则优先归因｜置信度 0.6
-3 策略空间｜8 目标白名单
-4 单变量提案｜原值指纹
-5 影子回归｜基线 vs 候选
-6 三门槛验收｜增益·护栏·红线
-7 双签审批｜人工决策
-8 发布写回｜版本 vN + 冒烟
+【标题区（顶部，占高约 12%）】
+左上：小号图号「图 2-1」；主标题「RSI 自进化闭环：端到端网络流程架构」（衬线体，深墨蓝）；
+        副标题一行小字「失败样本 → 规则优先归因 → 单变量策略补丁 → 影子回归 → 三门槛验收 → 双签审批 → 版本写回 → 可回滚」。
+右上：三个小图例色块「系统自动 / 门槛判定 / 人工决策」。
 
-【三条反馈回边，用细虚线弧线从主流程带上方或下方绕行，颜色区分且互不交叉】
-· 节点 6 → 节点 4：未达标退回，标注「增益不足」
-· 节点 8 → 节点 3：策略版本回写，标注「active 版本」
-· 节点 8 → 节点 3：冒烟异常回滚，标注「rollback」
+【主体：四条横向泳道（自上而下），左端竖排泳道名，用极浅底纹区分】
+① 观测层 Observe：线上坏例、评测失败、用户反馈、人工补录进入统一样本。
+② 认知层 Understand：规则优先归因 → 策略空间 → 单变量提案。
+③ 验证层 Verify：影子回归（基线 vs 候选）→ 三门槛验收。
+④ 决策发布层 Decide & Release：双签审批 → 发布写回 → 冒烟 → 回滚。
 
-【数据底座横条】浅蓝底 #E8EEF8，横向并排 6 个小卡片，用竖线分隔：
-样本 rsiSamples｜归因 rsiAttributions｜提案 rsiProposals｜版本 rsiPolicyVersions｜
-发布 rsiReleases｜审计 rsiAuditLogs（只追加）
-卡片下方一行小字：JSON Store · 异步落盘 · 唯一 active 版本。
+【主流程 8 个节点（横向贯穿，等宽圆角卡片，白底 + 左侧 4px 色条 + 细描边 + 极淡投影）】
+每个节点：圆形编号 ①–⑧ + 主标题（11–13 字）+ 3 行细节小字（小一号，横排不换行）。
+① 失败采集｜四来源归一 · 去重幂等 · 关联校验 · 容量淘汰
+② 规则优先归因｜6 信号规则 + 2 内容规则 · 模型兜底（zod 强校验 + 证据定位）· 置信度门槛 0.6
+③ 策略空间｜8 个白名单目标 · 4 类补丁（prompt / retrieval / routing / guard）· 唯一 active 版本
+④ 单变量提案｜sha256 原值指纹 · 单变量校验 · 风险分级 · 状态机 + 乐观锁 · 违规文本拦截
+⑤ 影子回归｜基线 vs 候选同套件双跑 · 5 项受保护指标 · 方向阈值 · 不写 evalRuns · offline 标注
+⑥ 三门槛验收｜主指标增益 ≥ 0.03 · 受保护指标最差降幅 ≥ -0.02 · 红线失败 = 0
+⑦ 双签审批｜创建人不得自审 · 高风险（routing / guard）双签 · 拒绝必填理由
+⑧ 发布写回｜审计前置 · persist 成功才激活 active · 版本 vN+1 · 发布冒烟
 
-【人机边界】在节点 6 与 7 之间画一条竖向虚线分隔带：左侧标「系统自动」，右侧标「人工决策」，
-并把节点 7、8 用浅橙底 #FFF4E5 区分。
+【闭环回边 4 条（细虚线 + 弧形绕行，颜色区分，互不交叉，箭头指向明确）】
+· ⑥ → ④ 未达标退回：标注「增益不足 / 护栏超限」，走主流程带上方。
+· ⑧ → ③ active 版本回写：标注「新策略版本 vN+1」，走主流程带下方。
+· ⑧ → ③ 冒烟异常回滚：标注「rollback 只切版本状态」，用暖赭色，与上一条错层。
+· ② → ① 失效回边：标注「低置信度待确认 / 样本撤销 → 归因失效」，细灰虚线，走最上方。
+另加一条更外圈的浅色大弧线：⑧ 发布后的新失败样本重新进入 ①，标注「闭环再入」，形成完整的环。
 
-【配色】系统节点 #EAF2FF 底 + #3B6FD4 描边；门槛节点 #EAF7EE 底 + #3A9A58 描边；
-人工节点 #FFF4E5 底 + #E08A1E 描边；数据底座文字 #1C3F80。
+【人机边界】在 ⑥ 与 ⑦ 之间画一条竖向虚线分隔带（贯穿泳道 ③④），
+左侧标「系统自动」，右侧标「人工决策」，⑦⑧ 节点用暖色系区分。
 
-【文字要求】所有中文横排、同一字号体系、不重叠、不裁切、不模糊；
-只保留上述短标签与三条回边标注，不添加英文长句、不生成装饰性假文字、不加水印与 logo。
-【输出】3840×2160 PNG，视觉层级清晰（主流程 > 回边 > 底座），可直接嵌入文档与 PPT。
+【底部：数据与治理底座（通栏横条，占高约 16%）】
+一行 7 个等宽小卡片，用竖线分隔，每卡「中文名 + 字段名」两行：
+样本 rsiSamples｜归因 rsiAttributions｜提案 rsiProposals｜影子报告 rsiShadowReports｜
+发布 rsiReleases｜策略版本 rsiPolicyVersions（唯一 active）｜审计 rsiAuditLogs（只追加）
+底座右侧小字三连：「JSON Store · 异步落盘」「审计不可删（403）」「角色 viewer / engineer / approver / admin」。
+
+【图例（右下角，小而完整）】
+实线箭头 = 主流程；虚线箭头 = 反馈 / 回滚；浅灰块 = 数据集合；
+三个色块 = 系统自动 / 门槛判定 / 人工决策；一个灰色徽章 = offline 离线模式。
+
+【科研教育配色（低饱和、可印刷、便于投影）】
+纸底 #FCFCFA，淡网格 5% 透明；主色学术蓝 #1F4E79，辅助蓝 #2F6DB3，
+门槛青绿 #2E8B7A，人工暖赭 #C77D2B，墨色文字 #1F2A37，细线 #CBD5E1。
+标题用衬线体（思源宋体 / Source Serif），正文与字段名用无衬线体（思源黑体 / Inter）；
+数字与英文指标保持等宽，字号分三级（标题 / 节点主标题 / 细节小字）。
+
+【文字与准确性要求】
+中文一律横排、不换行、不重叠、不裁切；英文仅限字段名与指标名（rsiSamples、gain、guard、redline、offline）；
+不生成无意义假文字、不写长段英文、不加装饰性 icon 堆叠；图注不超过两行，放在左下角。
+【禁止】3D 渲染、玻璃拟态、霓虹赛博感、卡通插画、人物、照片写实、渐变噪点、箭头压字、节点重叠。
+【输出】3840×2160 PNG（另附 SVG/PDF 矢量版），视觉层级：标题 > 主流程 > 回边 > 数据底座 > 图例，
+保证投影到 1080p 屏幕时，节点标题与三门槛数值仍清晰可读。
 ```
 
 **英文版（Midjourney / SD 等英文模型用）**
@@ -277,8 +300,8 @@ uniform solid arrows: (1) failure intake, (2) rule-first attribution, (3) strate
 (4) single-variable proposal, (5) shadow regression baseline vs candidate, (6) three-gate acceptance,
 (7) dual-sign approval, (8) publish + smoke test. Three thin dashed feedback arcs: gate back to
 proposal, publish back to strategy space (active version), publish back to strategy space (rollback).
-A wide bottom band of six small data cards (samples, attributions, proposals, policy versions,
-releases, append-only audit). A vertical dashed human-in-the-loop divider between nodes 6 and 7.
+A wide bottom band of seven small data cards (samples, attributions, proposals, shadow reports,
+policy versions, releases, append-only audit). A vertical dashed human-in-the-loop divider between nodes 6 and 7.
 Palette: background #F7F9FC, system nodes #EAF2FF with #3B6FD4 stroke, gate nodes #EAF7EE with
 #3A9A58 stroke, human nodes #FFF4E5 with #E08A1E stroke, ink #1F2A37. Clean sans-serif labels,
 generous whitespace, no arrows crossing, no fake text, no watermark. --ar 16:9 --style raw
