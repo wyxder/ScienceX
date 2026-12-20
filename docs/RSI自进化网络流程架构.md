@@ -221,6 +221,86 @@ erDiagram
   rsiProposals ||--o{ rsiAuditLogs : "proposal_id"
 ```
 
+### 2.6 架构图生成提示词（横版 16:9 · 端到端）
+
+> 用途：把 2.1 的逻辑主图转成一张可直接放进文档首页 / 答辩 PPT / 路演大屏的**横版成品图**。
+> 用法：整段复制到支持中文的绘图模型（Gemini、GPT-Image、即梦、通义万相等）；Midjourney 用英文版 + `--ar 16:9`。
+
+**中文主提示词（推荐，直接复制）**
+
+```text
+绘制一张横向 16:9 的「RSI 自进化闭环 · 端到端网络流程架构图」，用于技术文档与答辩 PPT。
+风格：扁平矢量信息图（flat vector infographic），浅色底 #F7F9FC，深灰文字 #1F2A37，
+细描边、圆角矩形、留白均衡；不要 3D、不要玻璃拟态、不要照片质感、不要渐变噪点。
+
+【版式】从左到右一条主流程带，8 个等宽圆角节点水平贯穿画面约 90% 宽度，
+节点之间用统一粗细的实线箭头连接，箭头方向单一（左→右），不出现交叉与回头箭头压字。
+主流程带下方是一条通栏「数据与治理底座」横条；主流程带上方是一条细窄的「人机边界」标注带。
+
+【主流程 8 节点，节点内文字只用短标签，横排不换行】
+1 失败采集｜四来源归一
+2 规则优先归因｜置信度 0.6
+3 策略空间｜8 目标白名单
+4 单变量提案｜原值指纹
+5 影子回归｜基线 vs 候选
+6 三门槛验收｜增益·护栏·红线
+7 双签审批｜人工决策
+8 发布写回｜版本 vN + 冒烟
+
+【三条反馈回边，用细虚线弧线从主流程带上方或下方绕行，颜色区分且互不交叉】
+· 节点 6 → 节点 4：未达标退回，标注「增益不足」
+· 节点 8 → 节点 3：策略版本回写，标注「active 版本」
+· 节点 8 → 节点 3：冒烟异常回滚，标注「rollback」
+
+【数据底座横条】浅蓝底 #E8EEF8，横向并排 6 个小卡片，用竖线分隔：
+样本 rsiSamples｜归因 rsiAttributions｜提案 rsiProposals｜版本 rsiPolicyVersions｜
+发布 rsiReleases｜审计 rsiAuditLogs（只追加）
+卡片下方一行小字：JSON Store · 异步落盘 · 唯一 active 版本。
+
+【人机边界】在节点 6 与 7 之间画一条竖向虚线分隔带：左侧标「系统自动」，右侧标「人工决策」，
+并把节点 7、8 用浅橙底 #FFF4E5 区分。
+
+【配色】系统节点 #EAF2FF 底 + #3B6FD4 描边；门槛节点 #EAF7EE 底 + #3A9A58 描边；
+人工节点 #FFF4E5 底 + #E08A1E 描边；数据底座文字 #1C3F80。
+
+【文字要求】所有中文横排、同一字号体系、不重叠、不裁切、不模糊；
+只保留上述短标签与三条回边标注，不添加英文长句、不生成装饰性假文字、不加水印与 logo。
+【输出】3840×2160 PNG，视觉层级清晰（主流程 > 回边 > 底座），可直接嵌入文档与 PPT。
+```
+
+**英文版（Midjourney / SD 等英文模型用）**
+
+```text
+Flat vector infographic, 16:9 horizontal, end-to-end flow architecture of an RSI self-improving loop
+for an AI research platform. Left-to-right ribbon of 8 equal rounded-rectangle nodes connected by
+uniform solid arrows: (1) failure intake, (2) rule-first attribution, (3) strategy space whitelist,
+(4) single-variable proposal, (5) shadow regression baseline vs candidate, (6) three-gate acceptance,
+(7) dual-sign approval, (8) publish + smoke test. Three thin dashed feedback arcs: gate back to
+proposal, publish back to strategy space (active version), publish back to strategy space (rollback).
+A wide bottom band of six small data cards (samples, attributions, proposals, policy versions,
+releases, append-only audit). A vertical dashed human-in-the-loop divider between nodes 6 and 7.
+Palette: background #F7F9FC, system nodes #EAF2FF with #3B6FD4 stroke, gate nodes #EAF7EE with
+#3A9A58 stroke, human nodes #FFF4E5 with #E08A1E stroke, ink #1F2A37. Clean sans-serif labels,
+generous whitespace, no arrows crossing, no fake text, no watermark. --ar 16:9 --style raw
+```
+
+**负向提示词（与原提示词一起粘贴）**
+
+```text
+3D 渲染, 玻璃拟态, 渐变噪点, 赛博朋克, 霓虹, 照片写实, 人物, 手握设备, 复杂背景,
+节点重叠, 箭头交叉, 文字模糊, 文字被裁切, 火星文, 乱码英文, 装饰性假文字, 水印, logo, 签名
+```
+
+**使用与迭代建议**
+
+| 场景 | 做法 |
+|---|---|
+| 尺寸 | 文档内嵌 2560×1440 即可；路演大屏用 3840×2160（4K） |
+| 中文渲染错乱 | 追加一句「把所有节点内文字替换为编号 ①–⑧ + 纯图标，文字统一放到图下方的图例区」 |
+| 版面过挤 | 追加「减少节点内第二行说明，仅保留 8 个阶段名，回边标注改为图例编号」 |
+| 需要与文档一致 | 生成后按 2.1 的节点顺序逐条核对：采集→归因→策略与提案→影子→验收→审批→发布→回滚 |
+| 正稿替代 | 图片用于视觉呈现；文字准确性以 2.1 Mermaid 图与 `<svg>` 导出为准，避免模型臆造流程 |
+
 ---
 
 ## 3. 闭环八环节实现拆解
