@@ -4,6 +4,7 @@ import { SampleIntakePanel } from './SampleIntakePanel';
 import { AttributionList } from './AttributionList';
 import { ProposalList } from './ProposalList';
 import { ProposalDetail } from './ProposalDetail';
+import { EvolutionV2Panel } from './EvolutionV2Panel';
 
 export interface EvolutionWorkspaceProps {
   openProposalId: string;
@@ -31,6 +32,7 @@ export function EvolutionWorkspace({ openProposalId, refreshKey, onOpenProposal,
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <EvolutionOverview refreshKey={tick} onOpenProposal={onOpenProposal} />
+      <EvolutionV2Panel refreshKey={tick} />
       <div className="sx-quality-grid-1-1">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <SampleIntakePanel onCollected={() => bump()} />

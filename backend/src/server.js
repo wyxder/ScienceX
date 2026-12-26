@@ -22,6 +22,7 @@ const dreampaperRoutes = require('./routes/dreampaper');
 const paymentRoutes = require('./routes/payment');
 const harnessRoutes = require('./routes/harness');
 const rsiRoutes = require('./routes/rsi');
+const rsiEvolutionRoutes = require('./routes/rsi-evolution');
 const aiModule = require('./ai');
 
 const app = express();
@@ -101,6 +102,7 @@ app.use('/api/v1', dreampaperRoutes.router);
 app.use('/api/v1', paymentRoutes.router);
 app.use('/api/v1', harnessRoutes.router);
 app.use('/api/v1', rsiRoutes.router);
+app.use('/api/v1', rsiEvolutionRoutes.router);
 
 // 404
 app.use((req, res) => {

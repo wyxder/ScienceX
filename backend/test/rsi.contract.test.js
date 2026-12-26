@@ -51,12 +51,12 @@ async function request(pathname, options = {}) {
   return { response, body: await response.json() };
 }
 
-test('R1–R29 全部接口在 OpenAPI 中可见（29 个 method+path / 26 个 path 键）', async () => {
+test('R1–R65 全部接口在 OpenAPI 中可见（65 个 method+path / 56 个 path 键）', async () => {
   const { body } = await request('/openapi.json');
   const rsiPaths = Object.entries(body.paths).filter(([pathKey]) => pathKey.startsWith('/api/v1/rsi'));
   const operationCount = rsiPaths.reduce((sum, [, item]) => sum + Object.keys(item).length, 0);
-  assert.equal(rsiPaths.length, 26, `RSI path 键应为 26，实际 ${rsiPaths.length}`);
-  assert.equal(operationCount, 29, `RSI operation 应为 29，实际 ${operationCount}`);
+  assert.equal(rsiPaths.length, 56, `RSI path 键应为 56，实际 ${rsiPaths.length}`);
+  assert.equal(operationCount, 65, `RSI operation 应为 65，实际 ${operationCount}`);
   for (const expected of [
     '/api/v1/rsi/samples', '/api/v1/rsi/attributions/run', '/api/v1/rsi/strategy-space',
     '/api/v1/rsi/proposals', '/api/v1/rsi/proposals/{id}/shadow-runs', '/api/v1/rsi/shadow-reports/{id}',
@@ -64,6 +64,20 @@ test('R1–R29 全部接口在 OpenAPI 中可见（29 个 method+path / 26 个 p
     '/api/v1/rsi/releases/{id}/rollback', '/api/v1/rsi/policy-versions/active',
     '/api/v1/rsi/audit', '/api/v1/rsi/audit/export', '/api/v1/rsi/audit/{id}',
     '/api/v1/rsi/overview', '/api/v1/rsi/config',
+    // V2 · A MAPL
+    '/api/v1/rsi/feedback/signals', '/api/v1/rsi/users/{id}/profile', '/api/v1/rsi/users/{id}/memories',
+    '/api/v1/rsi/memories/{id}', '/api/v1/rsi/users/{id}/personalization/preview',
+    '/api/v1/rsi/users/{id}/personalization/versions', '/api/v1/rsi/personalization/versions/{id}/rollback',
+    // V2 · B PLRM
+    '/api/v1/rsi/preference-pairs', '/api/v1/rsi/preference-pairs/{id}/withdraw',
+    '/api/v1/rsi/reward-models/train', '/api/v1/rsi/reward-models', '/api/v1/rsi/reward-models/{id}',
+    '/api/v1/rsi/adapters', '/api/v1/rsi/adapters/{id}/gray', '/api/v1/rsi/adapters/{id}/rollback',
+    '/api/v1/rsi/experiments', '/api/v1/rsi/experiments/{id}',
+    // V2 · C ARSE
+    '/api/v1/rsi/trajectories', '/api/v1/rsi/trajectories/{id}', '/api/v1/rsi/trajectories/{id}/reflect',
+    '/api/v1/rsi/skills/draft', '/api/v1/rsi/skills', '/api/v1/rsi/skills/search', '/api/v1/rsi/skills/{id}',
+    '/api/v1/rsi/skills/{id}/validate', '/api/v1/rsi/skills/{id}/publish', '/api/v1/rsi/skills/{id}/rollback',
+    '/api/v1/rsi/skills/{id}/deprecate', '/api/v1/rsi/skill-usages', '/api/v1/rsi/skill-usages/stats',
   ]) {
     assert.ok(body.paths[expected], `OpenAPI 缺少路径 ${expected}`);
   }

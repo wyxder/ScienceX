@@ -33,6 +33,13 @@ const REASONS = Object.freeze({
   REASON_REQUIRED: { http: 400, code: 40011, message: '该操作必须填写理由' },
   INVALID_ACTION: { http: 400, code: 40011, message: '非法的状态迁移动作' },
   POLICY_VIOLATION: { http: 400, code: 40011, message: '提案不得修改评测用例、评分器、红线或模型权重' },
+  // V2 三层新增
+  TRAINING_DATA_INSUFFICIENT: { http: 409, code: 40902, message: '偏好对数量不足，暂不满足训练门槛' },
+  SKILL_VALIDATION_FAILED: { http: 409, code: 40902, message: '技能未通过静态校验或历史回放，禁止发布' },
+  SKILL_DEPENDENCY_CYCLE: { http: 400, code: 40011, message: '技能依赖图存在环，无法编排' },
+  EXPERIMENT_SAMPLE_TOO_SMALL: { http: 400, code: 40011, message: '在线实验每组样本量必须不少于 200' },
+  PERSONALIZATION_NOT_READY: { http: 409, code: 40902, message: '个性化版本尚未通过个人评估，禁止发布' },
+  OPT_IN_REQUIRED: { http: 400, code: 40011, message: '发布用户级个性化策略需要用户显式 opt-in' },
 
   // 403 / 40009：权限与不可变约束
   ROLE_FORBIDDEN: { http: 403, code: 40009, message: '当前角色无权执行该操作' },

@@ -291,6 +291,222 @@ body('patch', '/rsi/config', obj({
 }));
 
 
+/* ---------- RSI V2 三层递进契约（A1–A10 / B1–B12 / C1–C14，共 36 个接口） ---------- */
+const rsiSignalType = z.enum(['rating', 'adopt', 'edit', 'reject', 'retry', 'abandon', 'preference_set']);
+const rsiMemoryType = z.enum(['working', 'episodic', 'semantic', 'procedural']);
+const rsiMemoryStatus = z.enum(['active', 'pending_confirm', 'superseded', 'deleted', 'dormant']);
+const rsiEvidenceLevel = z.enum(['E1', 'E2', 'E3', 'E4']);
+const rsiPreferenceSource = z.enum(['edit', 'choice', 'retry', 'rating', 'review_edit']);
+const rsiSkillLevel = z.enum(['atomic', 'composite', 'role']);
+const rsiRecord = z.record(z.any());
+
+body('post', '/rsi/feedback/signals', obj({
+  user_id: id.optional(),
+  task_id: short.optional(),
+  scene: rsiScene,
+  signal_type: rsiSignalType,
+  payload: rsiRecord.optional(),
+  dedupe_key: z.string().max(200).optional(),
+}));
+
+query('/rsi/users/:id/profile', obj({}));
+body('patch', '/rsi/users/:id/profile', obj({
+  domain_tags: z.array(short).max(20).optional(),
+  language: z.string().max(40).optional(),
+  style_prefs: rsiRecord.optional(),
+  format_prefs: rsiRecord.optional(),
+}));
+
+query('/rsi/users/:id/memories', obj({
+  memory_type: rsiMemoryType.optional(),
+  status: rsiMemoryStatus.optional(),
+  slot_key: z.string().max(64).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).max(100).optional(),
+}));
+body('post', '/rsi/users/:id/memories', obj({
+  memory_type: rsiMemoryType,
+  slot_key: z.string().max(64).optional(),
+  content: requiredText,
+  summary: z.string().max(1000).optional(),
+  evidence_level: rsiEvidenceLevel.optional(),
+  confidence: z.number().min(0).max(1).optional(),
+  source_refs: z.array(short).max(10).optional(),
+  decay_half_life_days: z.number().min(1).max(3650).optional(),
+}));
+body('patch', '/rsi/memories/:id', obj({
+  content: requiredText.optional(),
+  summary: z.string().max(1000).optional(),
+  confidence: z.number().min(0).max(1).optional(),
+  decay_half_life_days: z.number().min(1).max(3650).optional(),
+  confirm: z.boolean().optional(),
+}));
+body('delete', '/rsi/memories/:id', obj({}));
+
+body('post', '/rsi/users/:id/personalization/preview', obj({
+  scene: rsiScene.optional(),
+  query: z.string().max(2000).optional(),
+  max_tokens: z.number().int().min(100).max(2000).optional(),
+  limit: z.number().int().min(1).max(50).optional(),
+}));
+body('post', '/rsi/users/:id/personalization/versions', obj({
+  opt_in: z.literal(true),
+  base_policy_version_no: z.number().int().min(1).optional(),
+  acceptance_report_id: short.optional(),
+  approved_by: z.array(id).max(10).optional(),
+  scene: rsiScene.optional(),
+  query: z.string().max(2000).optional(),
+}));
+body('post', '/rsi/personalization/versions/:id/rollback', obj({
+  reason: z.string().max(500).optional(),
+}));
+
+body('post', '/rsi/preference-pairs', obj({
+  signal_id: id.optional(),
+  user_id: id.optional(),
+  segment_key: z.string().max(64).optional(),
+  scene: rsiScene.optional(),
+  prompt_digest: z.string().max(200).optional(),
+  chosen: z.string().max(20000).optional(),
+  rejected: z.string().max(20000).optional(),
+  source: rsiPreferenceSource.optional(),
+  label_quality: z.number().min(0).max(1).optional(),
+}));
+query('/rsi/preference-pairs', obj({
+  user_id: id.optional(),
+  source: rsiPreferenceSource.optional(),
+  status: z.enum(['active', 'withdrawn', 'expired']).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).max(100).optional(),
+}));
+body('post', '/rsi/preference-pairs/:id/withdraw', obj({
+  reason: z.string().trim().min(1).max(500),
+}));
+
+body('post', '/rsi/reward-models/train', obj({
+  segment_key: z.string().max(64).optional(),
+  base_model: z.string().max(120).optional(),
+  sample_size: z.number().int().min(1).max(100000).optional(),
+}));
+query('/rsi/reward-models', obj({
+  status: z.enum(['training', 'validated', 'active', 'retired']).optional(),
+  segment_key: z.string().max(64).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).max(100).optional(),
+}));
+query('/rsi/reward-models/:id', obj({}));
+
+body('post', '/rsi/adapters', obj({
+  reward_model_id: id,
+  base_model: z.string().max(120).optional(),
+  scope: obj({
+    type: z.enum(['user', 'segment']),
+    key: z.string().trim().min(1).max(128),
+  }),
+  training_config: rsiRecord.optional(),
+}));
+query('/rsi/adapters', obj({
+  status: z.enum(['draft', 'shadow', 'gray', 'active', 'rolled_back']).optional(),
+  scope_type: z.enum(['user', 'segment']).optional(),
+  scope_key: z.string().max(128).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).max(100).optional(),
+}));
+body('post', '/rsi/adapters/:id/gray', obj({
+  rollout_ratio: z.number().min(0).max(1),
+}));
+body('post', '/rsi/adapters/:id/rollback', obj({
+  reason: z.string().max(500).optional(),
+}));
+
+body('post', '/rsi/experiments', obj({
+  name: z.string().trim().min(1).max(120),
+  hypothesis: z.string().max(1000).optional(),
+  groups: z.array(obj({
+    name: z.string().trim().min(1).max(60),
+    score: z.number().min(0).max(1),
+    sample_size: z.number().int().min(1).max(1000000),
+  })).length(2),
+  metrics: rsiRecord.optional(),
+}));
+query('/rsi/experiments/:id', obj({}));
+
+body('post', '/rsi/trajectories', obj({
+  user_id: id.optional(),
+  task_id: short,
+  scene: rsiScene,
+  plan: rsiRecord.optional(),
+  steps: z.array(obj({
+    tool: z.string().trim().min(1).max(80),
+    params: rsiRecord.optional(),
+    observation: z.string().max(4000).optional(),
+    status: z.enum(['ok', 'failed', 'skipped']).optional(),
+    duration_ms: z.number().min(0).max(3600000).optional(),
+  })).min(1).max(50),
+  outcome: z.enum(['success', 'partial', 'failed']),
+  user_feedback: rsiRecord.optional(),
+}));
+query('/rsi/trajectories', obj({
+  user_id: id.optional(),
+  scene: rsiScene.optional(),
+  outcome: z.enum(['success', 'partial', 'failed']).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).max(100).optional(),
+}));
+query('/rsi/trajectories/:id', obj({}));
+body('post', '/rsi/trajectories/:id/reflect', obj({}));
+
+body('post', '/rsi/skills/draft', obj({
+  trajectory_ids: z.array(id).min(2).max(20),
+  name: z.string().trim().min(1).max(120).optional(),
+  level: rsiSkillLevel.optional(),
+  description: z.string().max(2000).optional(),
+  applicable_scenes: z.array(rsiScene).max(10).optional(),
+  preconditions: rsiRecord.optional(),
+  acceptance_criteria: rsiRecord.optional(),
+  dependencies: z.array(id).max(10).optional(),
+  namespace: z.enum(['user', 'team', 'global']).optional(),
+}));
+query('/rsi/skills', obj({
+  namespace: z.enum(['user', 'team', 'global']).optional(),
+  level: rsiSkillLevel.optional(),
+  status: z.enum(['draft', 'validated', 'active', 'deprecated']).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).max(100).optional(),
+}));
+query('/rsi/skills/search', obj({
+  q: z.string().max(500).optional(),
+  query: z.string().max(500).optional(),
+  scene: rsiScene.optional(),
+  limit: z.coerce.number().int().min(1).max(20).optional(),
+}));
+query('/rsi/skills/:id', obj({}));
+body('post', '/rsi/skills/:id/validate', obj({}));
+body('post', '/rsi/skills/:id/publish', obj({
+  reason: z.string().max(500).optional(),
+}));
+body('post', '/rsi/skills/:id/rollback', obj({
+  to_version: z.number().int().min(1).optional(),
+  reason: z.string().max(500).optional(),
+}));
+body('post', '/rsi/skills/:id/deprecate', obj({
+  reason: z.string().max(500).optional(),
+}));
+
+body('post', '/rsi/skill-usages', obj({
+  skill_id: id,
+  skill_version: z.number().int().min(1).optional(),
+  task_id: short.optional(),
+  user_id: id.optional(),
+  success: z.boolean(),
+  duration_ms: z.number().min(0).max(3600000).optional(),
+  user_edit_distance: z.number().min(0).max(100000).optional(),
+  feedback: rsiRecord.optional(),
+}));
+query('/rsi/skill-usages/stats', obj({
+  skill_id: id.optional(),
+}));
+
 function getContract(method, path) {
   const schemas = { ...(contracts[method + ' ' + path] || {}) };
   const keys = [...path.matchAll(/:([\w]+)/g)].map((m) => m[1]);

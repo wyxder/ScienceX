@@ -919,6 +919,21 @@ const rsiShadowReports = [];
 const rsiReleases = [];
 const rsiAuditLogs = [];
 const rsiPolicyVersions = [];
+// RSI V2 · A MAPL：用户画像 / 四层记忆 / 反馈信号 / 个性化策略版本
+const rsiUserProfiles = [];
+const rsiUserMemories = [];
+const rsiFeedbackSignals = [];
+const rsiPersonalizationVersions = [];
+// RSI V2 · B PLRM：偏好对 / 奖励模型 / 个性化 Adapter / 在线实验
+const rsiPreferencePairs = [];
+const rsiRewardModels = [];
+const rsiAdapters = [];
+const rsiPersonalizationExperiments = [];
+// RSI V2 · C ARSE：任务轨迹 / 技能 / 技能版本 / 技能使用记录
+const rsiTrajectories = [];
+const rsiSkills = [];
+const rsiSkillVersions = [];
+const rsiSkillUsages = [];
 
 const persistedCollections = {
   users, customModels, conversations, documents, projects, teams, knowledgeBases,
@@ -927,6 +942,9 @@ const persistedCollections = {
   evalRuns, evalBaselines,
   rsiSamples, rsiAttributions, rsiProposals, rsiShadowReports,
   rsiReleases, rsiAuditLogs, rsiPolicyVersions,
+  rsiUserProfiles, rsiUserMemories, rsiFeedbackSignals, rsiPersonalizationVersions,
+  rsiPreferencePairs, rsiRewardModels, rsiAdapters, rsiPersonalizationExperiments,
+  rsiTrajectories, rsiSkills, rsiSkillVersions, rsiSkillUsages,
 };
 
 function hydrate() {
@@ -968,4 +986,7 @@ module.exports = {
   evalRuns, evalBaselines,
   rsiSamples, rsiAttributions, rsiProposals, rsiShadowReports,
   rsiReleases, rsiAuditLogs, rsiPolicyVersions,
+  rsiUserProfiles, rsiUserMemories, rsiFeedbackSignals, rsiPersonalizationVersions,
+  rsiPreferencePairs, rsiRewardModels, rsiAdapters, rsiPersonalizationExperiments,
+  rsiTrajectories, rsiSkills, rsiSkillVersions, rsiSkillUsages,
 };

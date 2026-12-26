@@ -25,6 +25,32 @@ const ACTIONS = Object.freeze([
   'policy_violation_attempt',
   'audit_delete_attempt',
   'config_update',
+  // V2 · A MAPL
+  'feedback_signal_collect',
+  'memory_write',
+  'memory_update',
+  'memory_delete',
+  'profile_update',
+  'personalization_publish',
+  'personalization_rollback',
+  // V2 · B PLRM
+  'preference_pair_create',
+  'preference_pair_withdraw',
+  'reward_train_start',
+  'reward_train_complete',
+  'adapter_publish',
+  'adapter_rollback',
+  'experiment_start',
+  'experiment_conclude',
+  // V2 · C ARSE
+  'trajectory_collect',
+  'trajectory_reflect',
+  'skill_draft',
+  'skill_validate',
+  'skill_publish',
+  'skill_rollback',
+  'skill_deprecate',
+  'skill_invoke',
 ]);
 
 function append(entry = {}) {
