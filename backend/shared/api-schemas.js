@@ -97,7 +97,13 @@ query('/journals', obj({ ccf: z.enum(['A', 'B', 'C']).optional(), field: text.op
 body('post', '/journals/match', obj({ abstract: requiredText }));
 body('post', '/submission-tracks', obj({ journal_id: id }));
 body('patch', '/submission-tracks/:id', obj({ status: z.enum(['watching', 'open', 'submitted', 'reviewing', 'revision', 'accepted', 'rejected']).optional(), note: text.optional() }));
-body('post', '/deck/generate', obj({ source: text.optional(), template: short.optional() }));
+body('post', '/deck/generate', obj({
+  source: text.optional(),
+  template: z.enum([
+    'academic-green', 'academic-blue', 'minimal-mono', 'dark-keynote', 'nature-green',
+    'ieee-blue', 'warm-sand', 'violet-lab', 'graph-paper', 'gradient-vivid',
+  ]).optional(),
+}));
 body('post', '/advice/extract', obj({ text: text.optional(), audio: z.boolean().optional() }).refine((v) => v.text || v.audio, '请提供会议记录文本或音频'));
 body('patch', '/advice/:id', obj({ status: z.enum(['todo', 'doing', 'done']).optional(), todo: text.optional(), content: text.optional() }));
 body('post', '/review/manuscripts', obj({ document_id: id, title: short.optional() }));

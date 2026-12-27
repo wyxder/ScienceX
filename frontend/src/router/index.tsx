@@ -1,26 +1,51 @@
 /* 路由：懒加载 + 登录守卫（页面结构与 PRD §2.0 信息架构一一对应） */
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from '../stores/auth';
 import { PageLoading } from '../components/ui';
 
 import AppLayout from '../layouts/AppLayout';
 
-const Landing = lazy(() => import('../pages/Landing'));
-const Login = lazy(() => import('../pages/Login'));
-const Chat = lazy(() => import('../pages/Chat'));
-const Topic = lazy(() => import('../pages/Topic'));
-const Reader = lazy(() => import('../pages/Reader'));
-const Experiment = lazy(() => import('../pages/Experiment'));
-const Analysis = lazy(() => import('../pages/Analysis'));
-const Writing = lazy(() => import('../pages/Writing'));
-const Submission = lazy(() => import('../pages/Submission'));
-const Meeting = lazy(() => import('../pages/Meeting'));
-const Review = lazy(() => import('../pages/Review'));
-const Reproduce = lazy(() => import('../pages/Reproduce'));
-const Quality = lazy(() => import('../pages/Quality'));
-const Projects = lazy(() => import('../pages/Projects'));
-const Account = lazy(() => import('../pages/Account'));
+const CHUNK_RELOAD_KEY = 'sx:chunk-reload-at';
+
+/**
+ * 懒加载带一次自动恢复：部署新版本后浏览器仍持有旧 index.html 时，
+ * 旧 chunk 文件名会 404；此时清理缓存并整页刷新加载最新构建（10 秒内最多一次，避免死循环）。
+ */
+function lazyWithRetry<T extends ComponentType<any>>(factory: () => Promise<{ default: T }>) {
+  return lazy(async () => {
+    try {
+      const module = await factory();
+      try { sessionStorage.removeItem(CHUNK_RELOAD_KEY); } catch { /* ignore */ }
+      return module;
+    } catch (error) {
+      let lastReloadAt = 0;
+      try { lastReloadAt = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0); } catch { /* ignore */ }
+      if (Date.now() - lastReloadAt > 10000) {
+        try { sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now())); } catch { /* ignore */ }
+        window.location.reload();
+        return new Promise<{ default: T }>(() => {});
+      }
+      throw error;
+    }
+  });
+}
+
+const Landing = lazyWithRetry(() => import('../pages/Landing'));
+const Login = lazyWithRetry(() => import('../pages/Login'));
+const Chat = lazyWithRetry(() => import('../pages/Chat'));
+const Topic = lazyWithRetry(() => import('../pages/Topic'));
+const Reader = lazyWithRetry(() => import('../pages/Reader'));
+const Experiment = lazyWithRetry(() => import('../pages/Experiment'));
+const Analysis = lazyWithRetry(() => import('../pages/Analysis'));
+const Writing = lazyWithRetry(() => import('../pages/Writing'));
+const Submission = lazyWithRetry(() => import('../pages/Submission'));
+const Meeting = lazyWithRetry(() => import('../pages/Meeting'));
+const Review = lazyWithRetry(() => import('../pages/Review'));
+const Reproduce = lazyWithRetry(() => import('../pages/Reproduce'));
+const Quality = lazyWithRetry(() => import('../pages/Quality'));
+const Projects = lazyWithRetry(() => import('../pages/Projects'));
+const Account = lazyWithRetry(() => import('../pages/Account'));
 
 function Guard({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();

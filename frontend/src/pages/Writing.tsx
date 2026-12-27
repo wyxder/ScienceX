@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import Icon from '../components/Icon';
 import { Modal, Progress, Tag, useToast } from '../components/ui';
 import { useIsMobile } from '../hooks/useIsMobile';
+import WritingReaderPane from './writing/WritingReaderPane';
 
 type Tool = 'translate' | 'polish' | 'plagiarism' | 'paraphrase';
 
@@ -38,16 +39,7 @@ export default function Writing() {
     (async () => {
       const r = await api<{ items: any[] }>('/manuscripts');
       if (r?.items?.length) { setMs(r.items[0]); setContent(r.items[0].content); }
-      const docs = await api<{ items: any[] }>('/documents');
-      if (docs?.items?.length) {
-        const target = docs.items[1] || docs.items[0];
-        try {
-          const fullDoc = await api(`/documents/${target.id}`);
-          setRefDoc(fullDoc);
-        } catch {
-          setRefDoc(target);
-        }
-      }
+
     })();
   }, []);
 
@@ -111,8 +103,11 @@ export default function Writing() {
         height: isMobile ? 'auto' : undefined,
       }}
     >
-      {/* ===== 左：稿件编辑器 ===== */}
-      <section style={{ flex: isMobile ? 'none' : '1.3 1 380px', minWidth: isMobile ? 0 : 300, width: isMobile ? '100%' : undefined, display: 'flex', flexDirection: 'column', gap: 12, maxHeight: isMobile ? 'none' : '100%' }}>
+      {/* ===== 左一：文献阅读窗口（与文献阅读左栏保持一致） ===== */}
+      <WritingReaderPane isMobile={isMobile} onDocChange={setRefDoc} />
+
+      {/* ===== 左二：稿件编辑器 ===== */}
+      <section style={{ flex: isMobile ? 'none' : '1.15 1 340px', minWidth: isMobile ? 0 : 300, width: isMobile ? '100%' : undefined, display: 'flex', flexDirection: 'column', gap: 12, maxHeight: isMobile ? 'none' : '100%' }}>
         <div className="card card-pad" style={{ flex: 'none' }}>
           <div className="row-between wrap g-2">
             <div className="grow" style={{ minWidth: 220 }}>

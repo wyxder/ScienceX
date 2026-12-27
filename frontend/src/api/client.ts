@@ -337,6 +337,31 @@ async function apiRequest<T = any>(path: string, opts: RequestOptions = {}): Pro
   throw new ApiError(50001, '响应内容格式错误，非有效 JSON 格式');
 }
 
+/* ---------- 二进制下载（带 Authorization，用于 PPTX / 导出文件） ---------- */
+export async function downloadBlob(path: string, fallbackName = 'download'): Promise<void> {
+  const token = getToken();
+  const response = await fetchWithAuth(`${BASE}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    let message = `下载失败 [${response.status}]`;
+    try {
+      const payload = await response.json();
+      message = payload?.message || message;
+    } catch { /* 非 JSON 错误保留状态码 */ }
+    throw new ApiError(response.status * 100, message);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = fallbackName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 /* ---------- SSE 流式事件定义 (TSD §5.4 标准协议，载荷类型见 types/index.ts F2 判别联合) ---------- */
 export interface SSEHandlers {
   onStart?: (d: SSEStartPayload) => void;

@@ -457,13 +457,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render() {
     if (this.state.hasError) {
       if (this.props.fallback) return this.props.fallback;
+      const message = this.state.error?.message || '组件遇到未处理的错误';
+      const chunkError = /dynamically imported module|Importing a module script failed|ChunkLoadError/i.test(message);
       return (
         <div style={{ padding: 32, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 400 }}>
           <div className="card card-pad" style={{ maxWidth: 520, width: '100%', textAlign: 'center' }}>
             <div style={{ color: 'var(--red)', marginBottom: 12 }}><Icon name="alert" size={32} /></div>
-            <h3 style={{ fontSize: 18, marginBottom: 8 }}>页面渲染异常</h3>
+            <h3 style={{ fontSize: 18, marginBottom: 8 }}>{chunkError ? '页面版本已更新' : '页面渲染异常'}</h3>
             <p className="text-small text-muted" style={{ marginBottom: 16 }}>
-              {this.state.error?.message || '组件遇到未处理的错误'}
+              {chunkError
+                ? '检测到资源版本不一致，刷新页面即可加载最新版本；若仍无法打开，请清理浏览器缓存后重试。'
+                : message}
             </p>
             <button className="btn btn-primary btn-sm" onClick={() => { this.setState({ hasError: false }); window.location.reload(); }}>
               刷新重试

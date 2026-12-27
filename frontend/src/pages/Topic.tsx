@@ -2,8 +2,8 @@
 import { useState } from 'react';
 import { api } from '../api/client';
 import Icon from '../components/Icon';
-import { MetricBar } from '../components/charts';
-import { Empty, ScoreRing, Skeleton, Tabs, Tag, useToast } from '../components/ui';
+import { MetricBar, RadarChart } from '../components/charts';
+import { Empty, Modal, ScoreRing, Skeleton, Tabs, Tag, useToast } from '../components/ui';
 import { TaskRunner } from '../components/TaskRunner';
 import { useIsMobile } from '../hooks/useIsMobile';
 
@@ -79,6 +79,7 @@ export default function Topic() {
   const [hasCode, setHasCode] = useState(false);
   const [yearFrom, setYearFrom] = useState(2020);
   const [results, setResults] = useState<any[] | null>(null);
+  const [detailPaper, setDetailPaper] = useState<any | null>(null);
   const [searching, setSearching] = useState(false);
   /* 检索分析进度条：计时衰减 + 阶段文案，接口返回后收敛到 100% */
   const [searchProgress, setSearchProgress] = useState<{ percent: number; stage: string } | null>(null);
@@ -129,7 +130,7 @@ export default function Topic() {
   /* 推荐 —— 默认展示展开选题推荐示例 */
   const [tags, setTags] = useState<string[]>(['微表情识别', 'Transformer', 'AU 先验']);
   const [tagInput, setTagInput] = useState('');
-  const [topics, setTopics] = useState<any[] | null>(DEFAULT_TOPICS);
+  const [topics, setTopics] = useState<any[] | null>(null);
   const [recommending, setRecommending] = useState(false);
 
   const recommend = async () => {
@@ -139,15 +140,16 @@ export default function Topic() {
       setTopics(r.items);
       toast('已基于当前标签重新推荐前沿选题');
     } catch {
-      setTopics(DEFAULT_TOPICS);
+      setTopics(null);
+      toast('选题推荐生成失败，请稍后重试', 'err');
     } finally {
       setRecommending(false);
     }
   };
 
-  /* 可行性 —— 默认展示展开可行性五维评估示例 */
+  /* 可行性 —— 由用户点击评估后生成 */
   const [topicDesc, setTopicDesc] = useState('将 AU 先验通过跨层交互注入 Transformer 主干，用于微表情识别，目标投 ACM MM。');
-  const [feas, setFeas] = useState<any | null>(DEFAULT_FEASIBILITY);
+  const [feas, setFeas] = useState<any | null>(null);
   const [feasLoading, setFeasLoading] = useState(false);
 
   const evaluate = async () => {
@@ -157,7 +159,8 @@ export default function Topic() {
       setFeas(data);
       toast('可行性五维评估完成');
     } catch {
-      setFeas(DEFAULT_FEASIBILITY);
+      setFeas(null);
+      toast('可行性评估失败，请稍后重试', 'err');
     } finally {
       setFeasLoading(false);
     }
@@ -282,17 +285,29 @@ export default function Topic() {
             <Empty icon="search" text="没有找到匹配的文献，试试更换关键词或扩大年份范围" />
           )}
 
-          {/* 论文列表：默认展开 */}
+          {results === null && !searching && (
+            <Empty icon="search" text="输入关键词并点击「检索文献」，结果将在这里展示" />
+          )}
+
+          {/* 论文列表：点击卡片查看详情与论文画像 */}
           <div className="col g-2 stagger">
             {results?.map((p: any) => (
-              <div key={p.id} className="card card-pad card-hover">
+              <div
+                key={p.id}
+                className="card card-pad card-hover"
+                style={{ cursor: 'pointer' }}
+                onClick={() => setDetailPaper(p)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetailPaper(p); } }}
+              >
                 <div className="row-between wrap g-2">
                   <div className="grow" style={{ minWidth: 240 }}>
                     <div className="fw-bold" style={{ fontSize: 15, color: 'var(--ink)' }}>
                       {p.title}
                     </div>
                     <div className="text-small text-muted mt-1">
-                      {p.authors} · <span className="text-serif" style={{ color: 'var(--brand-deep)', fontWeight: 600 }}>{p.venue}</span> {p.year} · 被引 {p.citations} · 来源 {p.sources?.join(' / ')}
+                      {p.authors} · <span className="text-serif" style={{ color: 'var(--brand-deep)', fontWeight: 600 }}>{p.venue}</span> {p.year} · 被引 {p.citations ?? '—'} · 来源 {p.sources?.join(' / ') || p.source}
                     </div>
                     <p className="text-small mt-2 clamp2" style={{ color: 'var(--ink-2)', lineHeight: 1.6 }}>
                       {p.abstract}
@@ -304,22 +319,19 @@ export default function Topic() {
                           <Icon name="branch" size={11} /> 开源代码
                         </Tag>
                       )}
-                      <Tag color="amber">DOI: {p.doi}</Tag>
+                      {p.doi && <Tag color="amber">DOI: {p.doi}</Tag>}
                     </div>
                   </div>
                   <div className="col g-1" style={{ justifyContent: 'center' }}>
-                    <button
-                      className="btn btn-soft btn-sm"
-                      onClick={() => toast('已加入「文献阅读」待读清单', 'ok')}
-                    >
+                    <button className="btn btn-soft btn-sm" onClick={(e) => { e.stopPropagation(); setDetailPaper(p); }}>
+                      <Icon name="search" size={13} /> 查看详情
+                    </button>
+                    <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); toast('已加入「文献阅读」待读清单', 'ok'); }}>
                       <Icon name="book" size={13} /> 去精读
                     </button>
-                    {p.has_code && (
-                      <button
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => window.open(p.code_url, '_blank', 'noopener,noreferrer')}
-                      >
-                        <Icon name="link" size={13} /> 代码仓库
+                    {(p.url || p.doi || p.arxiv_id) && (
+                      <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); window.open(paperHomeUrl(p), '_blank', 'noopener,noreferrer'); }}>
+                        <Icon name="link" size={13} /> 论文主页
                       </button>
                     )}
                   </div>
@@ -327,6 +339,8 @@ export default function Topic() {
               </div>
             ))}
           </div>
+
+          <PaperDetailModal paper={detailPaper} onClose={() => setDetailPaper(null)} />
         </div>
       )}
 
@@ -365,7 +379,7 @@ export default function Topic() {
                 {recommending ? <span className="spinner" /> : <Icon name="spark" size={14} />}
                 基于兴趣与前沿热点推荐
               </button>
-              <span className="text-xs text-muted">💡 已为您默认展开 4 大前沿选题推荐与风险评估</span>
+              <span className="text-xs text-muted">💡 点击推荐后展示前沿选题与风险评估（不再预置示例数据）</span>
             </div>
           </div>
 
@@ -375,6 +389,7 @@ export default function Topic() {
             </div>
           )}
 
+          {!topics && !recommending && <Empty icon="bulb" text="点击「基于兴趣与前沿热点推荐」生成选题建议" />}
           {topics && topics.length === 0 && <Empty icon="bulb" text="先添加几个研究兴趣标签吧" />}
 
           {/* 选题列表：默认展开 */}
@@ -457,7 +472,7 @@ export default function Topic() {
               重新评估（数据/算力/时间/创新/前景）
             </button>
             <div className="text-xs text-muted mt-2">
-              💡 LLM 专家评审 + 规则打分矩阵，右侧已为您默认展开完整评估结果。
+              💡 LLM 专家评审 + 规则打分矩阵，点击「重新评估」后展示完整评估结果。
             </div>
           </div>
 
@@ -679,5 +694,75 @@ export default function Topic() {
         }}
       />
     </div>
+  );
+}
+/** 论文主页链接：优先原文 URL，其次 DOI / arXiv */
+function paperHomeUrl(paper: any): string {
+  if (paper?.url && /^https?:\/\//i.test(paper.url)) return paper.url;
+  if (paper?.doi) return String(paper.doi).startsWith('http') ? paper.doi : `https://doi.org/${paper.doi}`;
+  if (paper?.arxiv_id) return `https://arxiv.org/abs/${paper.arxiv_id}`;
+  return '';
+}
+
+/** 论文元数据画像：明确标注为启发式估算，不作为论文质量结论 */
+function paperProfile(paper: any) {
+  const citations = Number(paper?.citations) || 0;
+  const year = Number(paper?.year) || null;
+  const abstractLength = String(paper?.abstract || '').length;
+  return [
+    { label: '影响力', value: Math.min(100, Math.round(Math.log10(citations + 1) * 30)), hint: `被引 ${citations} 次` },
+    { label: '时效性', value: year ? Math.max(20, Math.min(100, 100 - (2026 - year) * 9)) : 50, hint: year ? `发表于 ${year} 年` : '年份未知' },
+    { label: '可复现性', value: paper?.has_code ? 90 : 35, hint: paper?.has_code ? '已提供开源代码' : '暂未发现代码链接' },
+    { label: '信息完整度', value: abstractLength ? Math.min(100, 40 + Math.max(0, Math.round(abstractLength / 8))) : 25, hint: `摘要 ${abstractLength} 字符` },
+    { label: '来源覆盖', value: Math.min(100, 40 + (paper?.sources?.length || 1) * 20), hint: `${paper?.sources?.length || 1} 个检索源命中` },
+  ];
+}
+
+function PaperDetailModal({ paper, onClose }: { paper: any | null; onClose: () => void }) {
+  if (!paper) return null;
+  const profile = paperProfile(paper);
+  const home = paperHomeUrl(paper);
+  const pdf = paper?.pdf_url && /^https?:\/\//i.test(paper.pdf_url) ? paper.pdf_url : '';
+  return (
+    <Modal open onClose={onClose} title="论文详情与元数据画像" width="lg">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div>
+          <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.45, color: 'var(--ink)' }}>{paper.title}</div>
+          <div className="text-small text-muted mt-1">
+            {paper.authors || '作者信息未提供'} · <span style={{ color: 'var(--brand-deep)', fontWeight: 600 }}>{paper.venue || '未提供发表 venue'}</span> · {paper.year || '年份未知'}
+          </div>
+          <div className="row g-1 mt-2 wrap">
+            {(paper.sources || [paper.source]).filter(Boolean).map((source: string) => <Tag key={source} color="gray">{source}</Tag>)}
+            {paper.has_code && <Tag color="green"><Icon name="branch" size={11} /> 开源代码</Tag>}
+            {paper.doi && <Tag color="amber">DOI: {paper.doi}</Tag>}
+          </div>
+        </div>
+
+        <div className="grid grid-2" style={{ gap: 18, alignItems: 'start' }}>
+          <div>
+            <div className="field-label">摘要</div>
+            <p className="text-small" style={{ lineHeight: 1.8, color: 'var(--ink-2)', textAlign: 'justify' }}>
+              {paper.abstract || '该来源未返回摘要。'}
+            </p>
+            <div className="row g-2 mt-2 wrap">
+              {home && <button className="btn btn-primary btn-sm" onClick={() => window.open(home, '_blank', 'noopener,noreferrer')}><Icon name="link" size={13} /> 访问论文发表页面</button>}
+              {pdf && <button className="btn btn-soft btn-sm" onClick={() => window.open(pdf, '_blank', 'noopener,noreferrer')}><Icon name="download" size={13} /> 开放获取 PDF</button>}
+              {paper.code_url && <button className="btn btn-ghost btn-sm" onClick={() => window.open(paper.code_url, '_blank', 'noopener,noreferrer')}><Icon name="branch" size={13} /> 代码仓库</button>}
+            </div>
+          </div>
+          <div className="card card-pad" style={{ background: 'var(--bg-deep)' }}>
+            <div className="row-between items-center mb-1">
+              <span className="fw-bold text-small">论文元数据雷达</span>
+              <span className="tag tag-outline">启发式</span>
+            </div>
+            <RadarChart axes={profile} size={250} />
+            <div style={{ marginTop: 4 }}>
+              {profile.map((item) => <MetricBar key={item.label} label={item.label} value={item.value} />)}
+            </div>
+            <div className="text-xs text-muted mt-1">* 画像由被引、年份、开源状态、摘要与来源覆盖估算，不代表论文质量评价。</div>
+          </div>
+        </div>
+      </div>
+    </Modal>
   );
 }

@@ -1,6 +1,6 @@
 /* 组会汇报 —— REQ-SPC-01：PPT 一键生成 · 导师建议结构化记录 */
 import { useEffect, useState } from 'react';
-import { api } from '../api/client';
+import { api, downloadBlob } from '../api/client';
 import Icon from '../components/Icon';
 import { Empty, Skeleton, Tag, useToast } from '../components/ui';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -13,12 +13,26 @@ const STATUS_META: Record<string, { label: string; color: string; icon: string }
 };
 const NEXT: Record<string, string> = { todo: 'doing', doing: 'done', done: 'todo' };
 
+/* 10 套学术组会 PPT 模板：与后端 backend/src/lib/deck.js 的模板 id 一一对应 */
+const PPT_TEMPLATES = [
+  { id: 'academic-green', name: '学术严谨 · 森绿', desc: '顶会答辩 / 组会汇报', bg: '#ffffff', accent: '#1B7A5E', soft: '#E8F3EE', ink: '#1F2A24' },
+  { id: 'academic-blue', name: '学术蓝 · 数据驱动', desc: '实验进展 / 结果汇报', bg: '#ffffff', accent: '#1D4ED8', soft: '#E7EDFB', ink: '#0B2545' },
+  { id: 'minimal-mono', name: '极简灰 · 克制留白', desc: '论文精读 / 方法研讨', bg: '#F7F7F5', accent: '#4B5563', soft: '#ECECEA', ink: '#222222' },
+  { id: 'dark-keynote', name: '深色主题 · Keynote', desc: '大型组会 / 学术演讲', bg: '#111827', accent: '#34D399', soft: '#1F2937', ink: '#F9FAFB' },
+  { id: 'nature-green', name: 'Nature 期刊风', desc: '顶刊论文 / 成果发布', bg: '#F7FBF6', accent: '#2F6B3A', soft: '#E7F0E4', ink: '#1A2E1A' },
+  { id: 'ieee-blue', name: 'IEEE 会议风', desc: '会议报告 / 投稿答辩', bg: '#ffffff', accent: '#1D4ED8', soft: '#E7EDFB', ink: '#0B2545' },
+  { id: 'warm-sand', name: '暖沙学术', desc: '课题综述 / 研究计划', bg: '#FBF7EF', accent: '#B07D48', soft: '#F2E7D5', ink: '#3B2F2F' },
+  { id: 'violet-lab', name: '紫罗兰实验室', desc: '方法创新 / 模型架构', bg: '#F8F7FF', accent: '#6D5BD0', soft: '#ECE9FB', ink: '#2E2A4F' },
+  { id: 'graph-paper', name: '方格实验记录', desc: '消融实验 / 过程复盘', bg: '#FBFBF7', accent: '#0F766E', soft: '#E6F4F1', ink: '#25303B' },
+  { id: 'gradient-vivid', name: '活力渐变', desc: '轻松组会 / 进展同步', bg: '#ffffff', accent: '#E11D48', soft: '#FDE8EE', ink: '#18202A' },
+];
+
 export default function Meeting() {
   const toast = useToast();
   const isMobile = useIsMobile();
   /* PPT 生成 */
   const [source, setSource] = useState('up9 baseline 多数据集验证进展');
-  const [template, setTemplate] = useState('academic');
+  const [template, setTemplate] = useState('academic-green');
   const [taskId, setTaskId] = useState<string | null>(null);
   const [deckResult, setDeckResult] = useState<any>(null);
   /* 导师建议 */
@@ -38,9 +52,20 @@ export default function Meeting() {
   }, []);
 
   const generateDeck = async () => {
+    if (!source.trim()) return toast('请先填写汇报主题 / 研究内容', 'info');
     const r = await api<{ task_id: string }>('/deck/generate', { method: 'POST', body: { source, template } });
     setTaskId(r.task_id);
     setDeckResult(null);
+  };
+
+  const downloadDeck = async () => {
+    if (!deckResult?.download_url) return;
+    try {
+      await downloadBlob(deckResult.download_url, deckResult.file_name || '组会汇报.pptx');
+      toast('PPT 已开始下载');
+    } catch (error: any) {
+      toast(error?.message || 'PPT 下载失败，请重新生成', 'err');
+    }
   };
 
   const extract = async () => {
@@ -76,59 +101,95 @@ export default function Meeting() {
 
   return (
     <div className="page" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* ===== 上：PPT 生成 ===== */}
-      <div className="grid" style={{ gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit, minmax(320px, 1fr))', flex: 'none' }}>
-        <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* ===== 上：PPT 模板选择与生成 ===== */}
+      <div className="card card-pad" style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="row-between wrap g-2">
           <div className="fw-bold" style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Icon name="play" size={15} /> 组会 PPT 一键生成
+            <Tag color="green">10 套学术模板</Tag>
           </div>
-          <div>
+          <span className="text-xs text-muted">选择模板 → 填写主题 → 生成可下载的 .pptx</span>
+        </div>
+
+        <div className="row g-2 wrap" style={{ alignItems: 'flex-end' }}>
+          <div className="grow" style={{ minWidth: 280 }}>
             <div className="field-label">汇报主题 / 研究内容</div>
-            <textarea className="textarea" rows={3} value={source} onChange={(e) => setSource(e.target.value)}
+            <textarea className="textarea" rows={2} value={source} onChange={(e) => setSource(e.target.value)}
               placeholder="例：up9 baseline 多数据集验证进展" />
           </div>
-          <div>
-            <div className="field-label">模板风格</div>
-            <div className="row g-1 wrap">
-              {[['academic', '学术严谨'], ['minimal', '极简风'], ['visual', '图表驱动']].map(([k, label]) => (
-                <button key={k} className={`tag ${template === k ? 'tag-green' : 'tag-outline'}`} style={{ cursor: 'pointer', border: 'none' }}
-                  onClick={() => setTemplate(k)}>{label}</button>
-              ))}
-            </div>
-          </div>
-          <button className="btn btn-primary" onClick={generateDeck}>
+          <button className="btn btn-primary" onClick={generateDeck} style={{ height: 42 }}>
             <Icon name="zap" size={14} /> 生成汇报 PPT
           </button>
         </div>
 
-        <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column' }}>
-          <div className="fw-bold mb-2" style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Icon name="doc" size={15} /> 生成结果
-          </div>
-          {!deckResult ? (
-            <Empty icon="doc" text="尚未生成，点击左侧按钮开始" />
-          ) : (
-            <div className="anim-pop" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div className="row g-2 wrap">
-                <Tag color="green"><Icon name="check" size={11} />{deckResult.file_name}</Tag>
-                <Tag color="gray">{deckResult.pages} 页</Tag>
-              </div>
-              <div className="card card-pad" style={{ background: 'var(--brand-softer)', borderColor: 'var(--brand-soft)' }}>
-                <div className="text-xs text-muted mb-1">PPT 大纲</div>
-                {deckResult.outline.map((o: any, i: number) => (
-                  <div key={i} className="row g-2 text-small" style={{ padding: '3px 0' }}>
-                    <span className="mono text-muted" style={{ flex: 'none' }}>P{o.page}</span>
-                    <span className="fw-bold" style={{ flex: 'none' }}>{o.title}</span>
-                    <span className="text-xs text-muted">{o.note}</span>
+        <div>
+          <div className="field-label">选择学术模板（{PPT_TEMPLATES.length} 套）</div>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isMobile ? 138 : 172}px, 1fr))`, gap: 10 }}>
+            {PPT_TEMPLATES.map((item) => {
+              const selected = template === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTemplate(item.id)}
+                  style={{
+                    textAlign: 'left', padding: 0, overflow: 'hidden', cursor: 'pointer',
+                    borderRadius: 12, background: '#ffffff',
+                    border: selected ? `1.5px solid ${item.accent}` : '1px solid var(--line)',
+                    boxShadow: selected ? `0 4px 14px ${item.accent}22` : 'none',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <div style={{ height: 86, background: item.bg, padding: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div style={{ width: 34, height: 5, borderRadius: 2, background: item.accent }} />
+                    <div style={{ width: '76%', height: 10, borderRadius: 2, background: item.ink, opacity: 0.82 }} />
+                    <div style={{ width: '54%', height: 5, borderRadius: 2, background: item.ink, opacity: 0.24 }} />
+                    <div style={{ display: 'flex', gap: 4, marginTop: 3 }}>
+                      <div style={{ flex: 1, height: 22, borderRadius: 4, background: item.soft }} />
+                      <div style={{ flex: 1, height: 22, borderRadius: 4, background: item.soft }} />
+                      <div style={{ flex: 1, height: 22, borderRadius: 4, background: item.soft }} />
+                    </div>
                   </div>
-                ))}
-              </div>
-              <button className="btn btn-soft btn-sm" style={{ alignSelf: 'flex-start' }}>
-                <Icon name="download" size={12} /> 下载 .pptx
-              </button>
-            </div>
-          )}
+                  <div style={{ padding: '7px 9px' }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#1f2a24' }}>{item.name}</div>
+                    <div className="text-xs text-muted" style={{ marginTop: 1 }}>{item.desc}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
+      </div>
+
+      {/* 生成结果 */}
+      <div className="card card-pad" style={{ flex: 'none' }}>
+        <div className="fw-bold mb-2" style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Icon name="doc" size={15} /> 生成结果
+        </div>
+        {!deckResult ? (
+          <Empty icon="doc" text="选择上方模板并点击「生成汇报 PPT」" />
+        ) : (
+          <div className="anim-pop" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="row g-2 wrap">
+              <Tag color="green"><Icon name="check" size={11} />{deckResult.file_name}</Tag>
+              <Tag color="gray">{deckResult.pages} 页</Tag>
+              {deckResult.template_name && <Tag color="blue">{deckResult.template_name}</Tag>}
+            </div>
+            <div className="card card-pad" style={{ background: 'var(--brand-softer)', borderColor: 'var(--brand-soft)' }}>
+              <div className="text-xs text-muted mb-1">PPT 大纲</div>
+              {deckResult.outline.map((o: any, i: number) => (
+                <div key={i} className="row g-2 text-small" style={{ padding: '3px 0' }}>
+                  <span className="mono text-muted" style={{ flex: 'none' }}>P{o.page}</span>
+                  <span className="fw-bold" style={{ flex: 'none' }}>{o.title}</span>
+                  <span className="text-xs text-muted">{o.note}</span>
+                </div>
+              ))}
+            </div>
+            <button className="btn btn-soft btn-sm" style={{ alignSelf: 'flex-start' }} onClick={downloadDeck}>
+              <Icon name="download" size={12} /> 下载 .pptx
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ===== 下：导师建议记录 ===== */}

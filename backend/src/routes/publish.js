@@ -3,6 +3,7 @@
 const store = require('../lib/store');
 const { ok, errors, asyncHandler } = require('../lib/respond');
 const ai = require('../lib/ai');
+const deck = require('../lib/deck');
 const { auth } = require('./account');
 const { canAccess, canAccessTeam, canManageTeam } = require('../lib/access');
 
@@ -70,23 +71,22 @@ router.post('/journals/match', auth, (req, res) => {
   });
 });
 
-/* ---------- 组会汇报：PPT 生成 REQ-SPC-01 ---------- */
+/* ---------- 组会汇报：10 套学术模板，生成可下载的真实 .pptx REQ-SPC-01 ---------- */
 router.post('/deck/generate', auth, (req, res) => {
-  const { source = '', template = 'academic' } = req.body || {};
-  const task = ai.createTask('deck', ['解析研究内容', '生成 PPT 大纲', '填充每页内容', '套用模板渲染', '导出 .pptx'], () => ({
-    file_name: `组会汇报_${source.slice(0, 10) || 'up9实验进展'}.pptx`,
-    pages: 12,
-    outline: [
-      { page: 1, title: '封面', note: '题目 · 汇报人 · 日期' },
-      { page: 2, title: '上周工作回顾', note: 'up9 baseline 完成，UF1=0.6464' },
-      { page: 3, title: '本周进展：跨层 AU 交互', note: '动机 + 架构图' },
-      { page: 5, title: '消融实验结果', note: '对比表 + 柱状图' },
-      { page: 8, title: '问题与讨论', note: 'OpenFace 噪声 / 种子方差' },
-      { page: 10, title: '下周计划', note: 'flow-boost 训练 + SAMM 验证' },
-    ],
-    download_url: `/api/v1/static/decks/demo.pptx`,
-  }), req.user.id);
+  const { source = '', template = 'academic-green' } = req.body || {};
+  if (!deck.TEMPLATES.some((item) => item.id === template)) return errors.param(res, 'PPT 模板不存在');
+  const task = ai.createTask('deck', ['解析研究内容', '生成 PPT 大纲', '填充每页内容', '套用模板渲染', '导出 .pptx'], () => (
+    deck.buildDeck({ source, template, userId: req.user.id })
+  ), req.user.id);
   ok(res, { task_id: task.id }, 'PPT 生成任务已提交');
+});
+
+router.get('/decks/:id/download', auth, (req, res) => {
+  const file = deck.resolveDeckFile(req.params.id);
+  if (!file) return errors.notFound(res, 'PPT 文件不存在或已过期，请重新生成');
+  return res.download(file, `ScienceX_组会汇报_${String(req.params.id).slice(0, 8)}.pptx`, (error) => {
+    if (error && !res.headersSent) errors.notFound(res, 'PPT 下载失败，请稍后重试');
+  });
 });
 
 /* ---------- 导师建议记录 REQ-SPC-01 ---------- */

@@ -93,6 +93,46 @@ export function LineChart({ series, height = 200, yFormat = (v: number) => Strin
   );
 }
 
+/* ---------- 雷达图（论文元数据画像） ---------- */
+export function RadarChart({ axes, size = 280 }: { axes: { label: string; value: number; max?: number }[]; size?: number }) {
+  const count = Math.max(3, axes.length);
+  const cx = size / 2;
+  const cy = size / 2;
+  const radius = size / 2 - 52;
+  const point = (index: number, ratio: number) => {
+    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count;
+    return [cx + Math.cos(angle) * radius * ratio, cy + Math.sin(angle) * radius * ratio];
+  };
+  const values = axes.map((axis) => Math.max(0, Math.min(1, axis.value / (axis.max ?? 100))));
+  const polygon = (ratio: number) => axes.map((_, index) => point(index, ratio).join(',')).join(' ');
+  const valuePolygon = values.map((ratio, index) => point(index, ratio).join(',')).join(' ');
+  return (
+    <svg width="100%" height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="论文元数据雷达图">
+      {[0.25, 0.5, 0.75, 1].map((ratio) => (
+        <polygon key={ratio} points={polygon(ratio)} fill="none" stroke={C.line} strokeWidth="1" />
+      ))}
+      {axes.map((_, index) => {
+        const [x, y] = point(index, 1);
+        return <line key={index} x1={cx} y1={cy} x2={x} y2={y} stroke={C.line} strokeWidth="1" />;
+      })}
+      <polygon points={valuePolygon} fill={C.brand} fillOpacity="0.18" stroke={C.brand} strokeWidth="2" />
+      {values.map((ratio, index) => {
+        const [x, y] = point(index, ratio);
+        return <circle key={index} cx={x} cy={y} r="3" fill={C.accent} stroke="#ffffff" strokeWidth="1.5" />;
+      })}
+      {axes.map((axis, index) => {
+        const [x, y] = point(index, 1.18);
+        return (
+          <text key={axis.label} x={x} y={y} textAnchor="middle" dominantBaseline="middle"
+            style={{ fontSize: 10.5, fill: C.muted, fontWeight: 600 }}>
+            {axis.label}
+          </text>
+        );
+      })}
+    </svg>
+  );
+}
+
 /* ---------- 环形占比 ---------- */
 export function Donut({ data, size = 160, inner = 58 }: { data: { label: string; value: number; color?: string }[]; size?: number; inner?: number }) {
   const palette = [C.brand, C.accent, C.gold, '#5e8f7f', C.red, '#7aa5c7'];
