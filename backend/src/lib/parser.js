@@ -2,9 +2,9 @@
  * 多格式文档解析引擎 —— 文献导入 REQ-READ-01
  *
  * 支持格式：PDF / Word(.docx) / Markdown(.md/.markdown) / CAJ(中国知网)
- * 设计原则：零第三方依赖（纯 Node Buffer 解析），PDF 的正文提取委托给已安装的
- * Python PyMuPDF（如环境具备），其它格式在 Node 侧完成，任何一步失败都降级为
- * 「可阅读的结构化正文」而不是抛错，保证导入链路永远可用。
+ * 设计原则：PDF 优先使用纯 Node 的 pdfjs-dist 提取文本层（不依赖宿主 Python，
+ * Docker / Serverless 环境同样可用），PyMuPDF 仅作为可选增强；其它格式在 Node
+ * 侧完成。只有扫描件等确实没有文本层的文件才进入降级视图。
  *
  * 解析产物统一为：
  *   { title, authors, abstract, sections:[{id,title,page,paragraphs[]}],
@@ -309,7 +309,81 @@ function runPython(script, args, timeout = 45000, { accept, input } = {}) {
   });
 }
 
+/** pdfjs-dist 资源目录（cmaps 用于中文 CID 字体，standard_fonts 用于内置字体） */
+function pdfjsAssetPath(name) {
+  return `${path.join(__dirname, '../../node_modules/pdfjs-dist', name)}${path.sep}`;
+}
+
+/** 将 pdfjs 的文本片段还原为带换行的页面文本 */
+function pdfjsItemsToText(items = []) {
+  let out = '';
+  let lastY = null;
+  for (const item of items) {
+    if (!item || typeof item.str !== 'string') continue;
+    const y = Array.isArray(item.transform) ? item.transform[5] : null;
+    if (out && lastY !== null && y !== null && Math.abs(y - lastY) > 1.5 && !out.endsWith('\n')) out += '\n';
+    out += item.str;
+    if (item.hasEOL && !out.endsWith('\n')) out += '\n';
+    lastY = y;
+  }
+  return out;
+}
+
+/**
+ * 纯 Node PDF 文本提取（pdfjs-dist）。
+ * 这条路径不依赖 Python / poppler 等宿主依赖，是生产容器内的默认解析引擎。
+ */
+async function extractPdfWithPdfjs(buffer) {
+  let pdfjs;
+  try {
+    pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
+  } catch (error) {
+    console.warn('[parser] pdfjs-dist 不可用，将尝试 Python PDF 解析器:', error.message);
+    return { text: '', pages: [], pageCount: 0, engine: 'none' };
+  }
+  const doc = await pdfjs.getDocument({
+    data: new Uint8Array(buffer),
+    cMapUrl: pdfjsAssetPath('cmaps'),
+    cMapPacked: true,
+    standardFontDataUrl: pdfjsAssetPath('standard_fonts'),
+    useSystemFonts: true,
+    disableFontFace: true,
+    isEvalSupported: false,
+    verbosity: 0,
+  }).promise;
+  try {
+    const pages = [];
+    for (let i = 1; i <= doc.numPages; i += 1) {
+      const page = await doc.getPage(i);
+      try {
+        const content = await page.getTextContent();
+        pages.push({ page: i, text: pdfjsItemsToText(content.items) });
+      } finally {
+        page.cleanup();
+      }
+    }
+    return {
+      text: pages.map((p) => p.text || '').join('\n'),
+      pages,
+      pageCount: doc.numPages,
+      engine: 'pdfjs',
+      title: '',
+    };
+  } finally {
+    try { await doc.destroy(); } catch { /* 忽略销毁失败 */ }
+  }
+}
+
 async function extractPdf(buffer) {
+  // 1) 内置纯 Node 解析器：部署环境无需安装 Python，避免线上永远降级
+  try {
+    const nodeResult = await extractPdfWithPdfjs(buffer);
+    if (nodeResult.text.trim()) return nodeResult;
+  } catch (error) {
+    console.warn('[parser] pdfjs 提取失败，尝试 Python PDF 解析器:', error.message);
+  }
+
+  // 2) 可选增强：PyMuPDF（本地环境可用时提供更稳定的版面文本）
   const result = await runPython(PY_PDF_EXTRACTOR, [], 60000, {
     input: buffer.toString('base64'),
     accept: (r) => r && r.ok && r.pages?.length,
@@ -699,12 +773,30 @@ async function parseDocument({ buffer, fileName, mime = '' }, opts = {}) {
       meta.engine = r.engine;
     } else if (ext === 'caj') {
       const r = extractCaj(buffer);
-      rawText = r.text;
       meta.engine = r.engine;
       meta.cajVersion = r.cajVersion;
       meta.degraded = r.degraded;
       meta.degradedReason = r.degradedReason;
-      if (r.embeddedPdfOffset != null) meta.embeddedPdfOffset = r.embeddedPdfOffset;
+      if (r.embeddedPdfOffset != null) {
+        meta.embeddedPdfOffset = r.embeddedPdfOffset;
+        // 部分 CAJ 实际封装了完整 PDF：真正解析内嵌 PDF，而不是直接降级
+        const embedded = await extractPdf(buffer.subarray(r.embeddedPdfOffset));
+        if (embedded.text.trim()) {
+          pageMap = embedded.pages;
+          const header = detectPdfHeader(embedded.pages, embedded.title || baseName);
+          title = header.title;
+          authors = header.authors;
+          headerLines = header.headerLines;
+          rawText = stripHeaderLines(embedded.text, headerLines);
+          meta.engine = `${r.engine}+${embedded.engine}`;
+          meta.degraded = false;
+          meta.degradedReason = '';
+        } else {
+          rawText = r.text;
+        }
+      } else {
+        rawText = r.text;
+      }
     }
   } catch (error) {
     meta.degraded = true;
