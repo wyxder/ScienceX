@@ -4,6 +4,14 @@ import { taskStream } from '../api/client';
 import Icon from './Icon';
 import { Modal, useToast } from './ui';
 
+type OutlineItem = string | { page?: number; title?: string; note?: string };
+
+/** 兼容字符串与结构化大纲；避免把 { page, title, note } 对象直接作为 React 子节点导致 error #31 */
+export function formatOutlineLine(item: OutlineItem, index: number): string {
+  if (typeof item === 'string') return item;
+  return `P${item.page ?? index + 1} · ${item.title || '未命名'}${item.note ? ` · ${item.note}` : ''}`;
+}
+
 export function TaskRunner({ taskId, title, onClose, onDone }: { taskId: string | null; title: string; onClose: () => void; onDone: (result: any) => void }) {
   const [percent, setPercent] = useState(0);
   const [stage, setStage] = useState('准备中');
@@ -75,8 +83,10 @@ export function TaskRunner({ taskId, title, onClose, onDone }: { taskId: string 
             {result?.outline && (
               <div className="card card-pad" style={{ background: 'var(--brand-softer)', borderColor: 'var(--brand-soft)' }}>
                 <div className="fw-bold mb-1" style={{ fontSize: 13 }}>生成大纲</div>
-                {(result.outline as string[]).map((o, i) => (
-                  <div key={i} style={{ fontSize: 12.5, color: 'var(--ink-2)', padding: '2px 0' }}>{o}</div>
+                {(result.outline as OutlineItem[]).map((o, i) => (
+                  <div key={i} style={{ fontSize: 12.5, color: 'var(--ink-2)', padding: '2px 0' }}>
+                    {formatOutlineLine(o, i)}
+                  </div>
                 ))}
               </div>
             )}
