@@ -104,7 +104,8 @@ router.post('/documents/upload', auth, asyncHandler(async (req, res) => {
     source_type: isUrl ? 'url' : parser.extOf(name) || 'file',
     file_name: name,
     pages: parsed.pages || 4,
-    parsed_status: parsed.meta?.degraded ? 'parsed_degraded' : 'parsing',
+    // 上传请求内已完成同步解析，状态直接落终态，避免依赖内存任务流造成“任务失败 0%”假象
+    parsed_status: parsed.meta?.degraded ? 'parsed_degraded' : 'parsed',
     has_code: false,
     doi: null,
     source: isUrl ? 'url' : 'upload',
@@ -118,34 +119,19 @@ router.post('/documents/upload', auth, asyncHandler(async (req, res) => {
     citation_graph: null,
   };
   store.documents.unshift(doc);
-
-  const task = ai.createTask(
-    'parse',
-    ['读取文件', '版面解析', '公式与图表识别', '构建结构化正文'],
-    () => {
-      doc.parsed_status = parsed.meta?.degraded ? 'parsed_degraded' : 'parsed';
-      return { doc_id: doc.id, sections: doc.structured.sections.length, figures: doc.structured.figures.length };
-    },
-    req.user.id
-  );
-  task.listeners.push((_task, entry) => {
-    if (entry.event === 'done') doc.parsed_status = parsed.meta?.degraded ? 'parsed_degraded' : 'parsed';
-    if (entry.event === 'error') doc.parsed_status = 'failed';
-  });
   await store.persist();
 
   ok(
     res,
     {
       doc_id: doc.id,
-      task_id: task.id,
       status: doc.parsed_status,
       title: doc.title,
       sections: doc.structured.sections.length,
       figures: doc.structured.figures.length,
       parse_meta: doc.parse_meta,
     },
-    parsed.meta?.degraded ? '解析完成（降级模式）' : '解析任务已提交'
+    parsed.meta?.degraded ? '解析完成（降级模式）' : '解析完成'
   );
 }));
 

@@ -272,7 +272,7 @@ export default function Reader() {
           body.file_content = await readAsBase64(file);
         }
       }
-      const r = await api<{ doc_id: string; task_id: string; parse_meta?: ParseMeta; sections?: number }>(
+      const r = await api<{ doc_id: string; parse_meta?: ParseMeta; sections?: number }>(
         '/documents/upload',
         { method: 'POST', body }
       );
@@ -293,9 +293,8 @@ export default function Reader() {
           : `《${name}》解析完成，已提取 ${r.sections ?? 0} 个章节`,
         degraded ? 'info' : 'ok'
       );
-      if (degraded) setTask(null);
-      else setTask({ id: r.task_id, title: '文档解析（版面还原 + 公式识别）' });
 
+      // 解析在 /documents/upload 请求内已同步完成，这里不再挂接异步解析任务弹窗
       // 解析完成后默认展示「原文档」视图
       setLeftMode('file');
       const rr = await api<{ items: any[] }>('/documents');

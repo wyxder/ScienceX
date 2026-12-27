@@ -198,7 +198,7 @@ function createTask(type, stages, resultBuilder, ownerId = null) {
       publishTaskEvent(task, 'done');
     } catch (error) {
       task.status = 'failed';
-      task.error = '任务执行失败';
+      task.error = error?.publicMessage || error?.message || '任务执行失败';
       require('./logger').getLogger().error({ event: 'task_failed', task_id: task.id, err: error });
       publishTaskEvent(task, 'error');
     }

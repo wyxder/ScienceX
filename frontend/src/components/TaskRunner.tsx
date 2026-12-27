@@ -9,6 +9,7 @@ export function TaskRunner({ taskId, title, onClose, onDone }: { taskId: string 
   const [stage, setStage] = useState('准备中');
   const [done, setDone] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [result, setResult] = useState<any>(null);
   const closedRef = useRef(false);
   const toast = useToast();
@@ -16,7 +17,7 @@ export function TaskRunner({ taskId, title, onClose, onDone }: { taskId: string 
   useEffect(() => {
     if (!taskId) return;
     closedRef.current = false;
-    setPercent(0); setStage('准备中'); setDone(false); setFailed(false); setResult(null);
+    setPercent(0); setStage('准备中'); setDone(false); setFailed(false); setErrorMsg(''); setResult(null);
     const stop = taskStream(taskId, {
       onProgress: (d) => { if (!closedRef.current) { setPercent(d.percent); setStage(d.stage); } },
       onDone: (d) => {
@@ -28,6 +29,7 @@ export function TaskRunner({ taskId, title, onClose, onDone }: { taskId: string 
       onError: (m) => {
         if (closedRef.current) return;
         setFailed(true);
+        setErrorMsg(m || '任务执行失败，请稍后重试');
         setStage('任务失败');
         toast(m || '任务失败', 'err');
       },
@@ -45,11 +47,29 @@ export function TaskRunner({ taskId, title, onClose, onDone }: { taskId: string 
             {done ? <Icon name="check" size={16} /> : failed ? <Icon name="alert" size={16} /> : <span className="spinner spinner-dark" />}
             {stage}
           </span>
-          <span className="mono text-muted">{percent}%</span>
+          {!failed && <span className="mono text-muted">{percent}%</span>}
         </div>
-        <div className="progress" style={{ height: 9 }}>
-          <div className="progress-bar" style={{ width: `${percent}%` }} />
-        </div>
+        {!failed ? (
+          <div className="progress" style={{ height: 9 }}>
+            <div className="progress-bar" style={{ width: `${percent}%` }} />
+          </div>
+        ) : (
+          <div
+            style={{
+              marginTop: 10,
+              padding: '9px 12px',
+              borderRadius: 8,
+              background: 'rgba(225, 29, 72, 0.06)',
+              border: '1px solid rgba(225, 29, 72, 0.18)',
+              color: '#be123c',
+              fontSize: 12.5,
+              lineHeight: 1.6,
+              wordBreak: 'break-word',
+            }}
+          >
+            {errorMsg}
+          </div>
+        )}
         {done && (
           <div className="anim-in" style={{ marginTop: 16 }}>
             {result?.outline && (
