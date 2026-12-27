@@ -54,6 +54,9 @@ export function Modal({
     if (!open) return;
     // 打开时记录触发元素并聚焦首个可交互项，关闭时还原焦点，避免键盘用户丢失位置
     const previous = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    // 弹窗打开期间锁定背景滚动，避免滚动穿透导致页面跟着下滑
+    document.body.style.overflow = 'hidden';
     const getFocusable = () => Array.from(
       panelRef.current?.querySelectorAll<HTMLElement>(
         'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
@@ -74,6 +77,7 @@ export function Modal({
     window.addEventListener('keydown', h);
     return () => {
       window.removeEventListener('keydown', h);
+      document.body.style.overflow = previousOverflow;
       previous?.focus?.();
     };
   }, [open, onClose]);

@@ -27,6 +27,35 @@ const PPT_TEMPLATES = [
   { id: 'gradient-vivid', name: '活力渐变', desc: '轻松组会 / 进展同步', bg: '#ffffff', accent: '#E11D48', soft: '#FDE8EE', ink: '#18202A' },
 ];
 
+/** 用真实 SVG 图片作为模板缩略图（不依赖外部图床，保证部署后可见） */
+function templatePreviewDataUrl(template: typeof PPT_TEMPLATES[number], index: number): string {
+  const dark = template.id === 'dark-keynote';
+  const variant = index % 4;
+  const shapes = variant === 0
+    ? `<circle cx="590" cy="48" r="120" fill="${template.accent}" opacity="0.16"/><rect x="0" y="0" width="10" height="360" fill="${template.accent}"/>`
+    : variant === 1
+      ? `<rect x="0" y="0" width="640" height="10" fill="${template.accent}"/><circle cx="80" cy="310" r="150" fill="${template.accent}" opacity="0.12"/>`
+      : variant === 2
+        ? `<rect x="480" y="0" width="160" height="360" fill="${template.accent}" opacity="0.12"/><circle cx="560" cy="290" r="90" fill="${template.accent}" opacity="0.22"/>`
+        : `<rect x="40" y="238" width="560" height="1" fill="${template.accent}" opacity="0.35"/><circle cx="540" cy="80" r="70" fill="${template.accent}" opacity="0.18"/>`;
+  const bars = variant === 3
+    ? `<rect x="430" y="260" width="26" height="40" rx="4" fill="${template.accent}" opacity="0.55"/><rect x="466" y="240" width="26" height="60" rx="4" fill="${template.accent}" opacity="0.75"/><rect x="502" y="215" width="26" height="85" rx="4" fill="${template.accent}"/>`
+    : `<rect x="40" y="252" width="170" height="46" rx="8" fill="${template.soft}"/><rect x="224" y="252" width="170" height="46" rx="8" fill="${template.soft}"/><rect x="408" y="252" width="110" height="46" rx="8" fill="${template.soft}"/>`;
+  const titleColor = dark ? '#F9FAFB' : template.ink;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+    <rect width="640" height="360" rx="14" fill="${template.bg}"/>
+    ${shapes}
+    <text x="40" y="66" font-size="12" letter-spacing="3" font-family="Arial, Microsoft YaHei" fill="${template.accent}">SCIENCEX · ACADEMIC REPORT</text>
+    <text x="40" y="124" font-size="34" font-weight="800" font-family="Microsoft YaHei, Arial" fill="${titleColor}">${template.name.replace(' · ', ' · ')}</text>
+    <text x="40" y="162" font-size="15" font-family="Microsoft YaHei, Arial" fill="${titleColor}" opacity="0.62">${template.desc}</text>
+    <rect x="40" y="192" width="120" height="5" rx="2.5" fill="${template.accent}"/>
+    <text x="40" y="228" font-size="13" font-family="Microsoft YaHei, Arial" fill="${titleColor}" opacity="0.72">研究进展 · 实验设置 · 结果分析 · 下周计划</text>
+    ${bars}
+    <text x="40" y="334" font-size="10" font-family="Arial, Microsoft YaHei" fill="${titleColor}" opacity="0.42">2026 · GROUP MEETING PRESENTATION</text>
+  </svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 export default function Meeting() {
   const toast = useToast();
   const isMobile = useIsMobile();
@@ -53,9 +82,13 @@ export default function Meeting() {
 
   const generateDeck = async () => {
     if (!source.trim()) return toast('请先填写汇报主题 / 研究内容', 'info');
-    const r = await api<{ task_id: string }>('/deck/generate', { method: 'POST', body: { source, template } });
-    setTaskId(r.task_id);
-    setDeckResult(null);
+    try {
+      const r = await api<{ task_id: string }>('/deck/generate', { method: 'POST', body: { source, template } });
+      setTaskId(r.task_id);
+      setDeckResult(null);
+    } catch (error: any) {
+      toast(error?.message || 'PPT 生成失败，请稍后重试', 'err');
+    }
   };
 
   const downloadDeck = async () => {
@@ -140,16 +173,12 @@ export default function Meeting() {
                     transition: 'all 0.15s ease',
                   }}
                 >
-                  <div style={{ height: 86, background: item.bg, padding: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <div style={{ width: 34, height: 5, borderRadius: 2, background: item.accent }} />
-                    <div style={{ width: '76%', height: 10, borderRadius: 2, background: item.ink, opacity: 0.82 }} />
-                    <div style={{ width: '54%', height: 5, borderRadius: 2, background: item.ink, opacity: 0.24 }} />
-                    <div style={{ display: 'flex', gap: 4, marginTop: 3 }}>
-                      <div style={{ flex: 1, height: 22, borderRadius: 4, background: item.soft }} />
-                      <div style={{ flex: 1, height: 22, borderRadius: 4, background: item.soft }} />
-                      <div style={{ flex: 1, height: 22, borderRadius: 4, background: item.soft }} />
-                    </div>
-                  </div>
+                  <img
+                    src={templatePreviewDataUrl(item, PPT_TEMPLATES.indexOf(item))}
+                    alt={`${item.name} PPT 模板预览`}
+                    loading="lazy"
+                    style={{ width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', display: 'block' }}
+                  />
                   <div style={{ padding: '7px 9px' }}>
                     <div style={{ fontSize: 12, fontWeight: 700, color: '#1f2a24' }}>{item.name}</div>
                     <div className="text-xs text-muted" style={{ marginTop: 1 }}>{item.desc}</div>

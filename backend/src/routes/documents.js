@@ -142,10 +142,9 @@ function cv(ct = '') {
 router.get('/documents/:id', auth, (req, res) => {
   const doc = store.documents.find((d) => d.id === req.params.id && canAccess(d, req.user.id));
   if (!doc) return errors.notFound(res, '文档不存在');
-  const { rag_chunks, mindmap, seven_summary, ...publicDoc } = doc;
-  // 仅返回真实分析任务生成的结果：历史演示种子自带的 mindmap/seven_summary 不得冒充解析结果
-  if (!doc.analysis_meta) return ok(res, publicDoc);
-  return ok(res, { ...publicDoc, mindmap, seven_summary });
+  const { rag_chunks, ...publicDoc } = doc;
+  // 内置演示文献自带示例导图/七段总结，首次打开直接展示；用户点击分析后字段会被真实结果覆盖
+  ok(res, publicDoc);
 });
 
 router.delete('/documents/:id', auth, (req, res) => {

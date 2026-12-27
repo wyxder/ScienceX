@@ -41,7 +41,7 @@ function collectSSEText(raw) {
   return text.join('');
 }
 
-test('文档详情：无 analysis_meta 时不返回演示 mindmap/seven_summary', async () => {
+test('文档详情：无 analysis_meta 时仍返回内置示例 mindmap/seven_summary（首屏直接展示）', async () => {
   const store = require('../src/lib/store');
   const doc = store.documents.find((item) => item.id === 'd1');
   assert.ok(doc && doc.mindmap && doc.seven_summary, '测试前置：演示文档应自带示例字段');
@@ -53,8 +53,8 @@ test('文档详情：无 analysis_meta 时不返回演示 mindmap/seven_summary'
       const res = await fetch(`${base}/api/v1/documents/d1`, { headers: { Authorization: `Bearer ${token}` } });
       const json = await res.json();
       assert.equal(json.code, 0);
-      assert.equal(json.data.mindmap, undefined);
-      assert.equal(json.data.seven_summary, undefined);
+      assert.ok(json.data.mindmap?.title, '应返回示例思维导图');
+      assert.equal(json.data.seven_summary?.length, 7);
       assert.equal(json.data.analysis_meta, undefined);
     });
   } finally {

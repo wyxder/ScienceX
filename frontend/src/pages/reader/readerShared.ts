@@ -55,6 +55,18 @@ export const SEVEN_COLORS = [
   '#0d9488', // 七、科研启发: 薄荷青
 ];
 
+/* 默认思维导图（内置示例文献首次打开时直接展示） */
+export const DEFAULT_MINDMAP = {
+  title: 'MER 综述 (TPAMI 2025)',
+  children: [
+    { title: '数据集', children: [{ title: 'SMIC (157, 3帧率)' }, { title: 'CASME II (247, AU标注)' }, { title: 'SAMM (159, 肌肉注释)' }] },
+    { title: '方法演进', children: [{ title: '手工特征: LBP-TOP' }, { title: '深度学习: CNN-RNN / 3D-CNN' }, { title: 'Transformer + AU先验' }] },
+    { title: '评价协议', children: [{ title: 'LOSO (推荐)' }, { title: 'Hold-out' }] },
+    { title: '挑战', children: [{ title: '数据稀缺' }, { title: '类别不均衡' }, { title: '跨数据集泛化' }] },
+    { title: '未来方向', children: [{ title: '扩散模型数据增广' }, { title: '可解释AU推理' }, { title: '多模态融合' }] },
+  ],
+};
+
 /* 默认七段式总结（对齐截图范例：Transformer 与微表情前沿） */
 export const DEFAULT_SEVEN_SECTIONS = [
   {

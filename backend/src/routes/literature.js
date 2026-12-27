@@ -29,6 +29,15 @@ function extractJSON(text) {
 
 const clampScore = (value, dflt) => Math.max(0, Math.min(100, Math.round(Number(value) || dflt)));
 
+/* ---------- 默认精选文献池（时间线列表首屏数据） ---------- */
+router.get('/literature/pool', auth, (req, res) => {
+  const items = store.literaturePool.map((item, index) => ({
+    ...item,
+    added_at: store.daysAgo(index * 2),
+  }));
+  ok(res, { items });
+});
+
 /* ---------- 多源文献检索 REQ-LIT-01 ---------- */
 router.post('/literature/search', auth, asyncHandler(async (req, res) => {
   const { query, sources, year_range, has_code = false } = req.body || {};

@@ -1,5 +1,5 @@
 /* 选题灵感 —— REQ-LIT-01/02：多源检索 / 选题推荐 / 可行性评估 / 开题报告 / 综述生成（默认展示展开示例） */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import Icon from '../components/Icon';
 import { MetricBar, RadarChart } from '../components/charts';
@@ -79,8 +79,16 @@ export default function Topic() {
   const [hasCode, setHasCode] = useState(false);
   const [yearFrom, setYearFrom] = useState(2020);
   const [results, setResults] = useState<any[] | null>(null);
+  const [poolPapers, setPoolPapers] = useState<any[]>([]);
   const [detailPaper, setDetailPaper] = useState<any | null>(null);
   const [searching, setSearching] = useState(false);
+
+  /* 默认时间线列表：从后端精选文献池读取，不是前端硬编码 */
+  useEffect(() => {
+    api<{ items: any[] }>('/literature/pool')
+      .then((response) => setPoolPapers(response.items || []))
+      .catch(() => setPoolPapers([]));
+  }, []);
   /* 检索分析进度条：计时衰减 + 阶段文案，接口返回后收敛到 100% */
   const [searchProgress, setSearchProgress] = useState<{ percent: number; stage: string } | null>(null);
 
@@ -192,6 +200,8 @@ export default function Topic() {
     }
   };
 
+  const visiblePapers = results ?? poolPapers.slice(0, 8);
+
   return (
     <div className="page">
       <Tabs
@@ -285,59 +295,57 @@ export default function Topic() {
             <Empty icon="search" text="没有找到匹配的文献，试试更换关键词或扩大年份范围" />
           )}
 
-          {results === null && !searching && (
-            <Empty icon="search" text="输入关键词并点击「检索文献」，结果将在这里展示" />
-          )}
-
-          {/* 论文列表：点击卡片查看详情与论文画像 */}
-          <div className="col g-2 stagger">
-            {results?.map((p: any) => (
-              <div
-                key={p.id}
-                className="card card-pad card-hover"
-                style={{ cursor: 'pointer' }}
-                onClick={() => setDetailPaper(p)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetailPaper(p); } }}
-              >
-                <div className="row-between wrap g-2">
-                  <div className="grow" style={{ minWidth: 240 }}>
-                    <div className="fw-bold" style={{ fontSize: 15, color: 'var(--ink)' }}>
-                      {p.title}
-                    </div>
-                    <div className="text-small text-muted mt-1">
-                      {p.authors} · <span className="text-serif" style={{ color: 'var(--brand-deep)', fontWeight: 600 }}>{p.venue}</span> {p.year} · 被引 {p.citations ?? '—'} · 来源 {p.sources?.join(' / ') || p.source}
-                    </div>
-                    <p className="text-small mt-2 clamp2" style={{ color: 'var(--ink-2)', lineHeight: 1.6 }}>
-                      {p.abstract}
-                    </p>
-                    <div className="row g-1 mt-2 wrap">
-                      <Tag color="gray">{p.source}</Tag>
-                      {p.has_code && (
-                        <Tag color="green">
-                          <Icon name="branch" size={11} /> 开源代码
-                        </Tag>
+          {/* 文献时间线列表：首屏展示精选文献，检索后展示检索结果 */}
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {visiblePapers.map((p: any, index: number) => {
+              const dateText = formatPaperDate(p.added_at || p.created_at, p.year);
+              return (
+                <div key={p.id || index} style={{ display: 'flex', gap: isMobile ? 0 : 14 }}>
+                  {!isMobile && (
+                    <div style={{ width: 52, flex: 'none', position: 'relative', paddingTop: 8, textAlign: 'right' }}>
+                      <div style={{ fontSize: 11.5, color: '#8A8A8A', whiteSpace: 'nowrap', paddingRight: 12 }}>{dateText}</div>
+                      <span style={{ position: 'absolute', top: 10, right: 5, width: 8, height: 8, borderRadius: '50%', background: '#C9A227', boxShadow: '0 0 0 3px #ffffff' }} />
+                      {index < visiblePapers.length - 1 && (
+                        <span style={{ position: 'absolute', top: 20, right: 8.5, bottom: -18, width: 1, background: '#E0DED8' }} />
                       )}
-                      {p.doi && <Tag color="amber">DOI: {p.doi}</Tag>}
                     </div>
-                  </div>
-                  <div className="col g-1" style={{ justifyContent: 'center' }}>
-                    <button className="btn btn-soft btn-sm" onClick={(e) => { e.stopPropagation(); setDetailPaper(p); }}>
-                      <Icon name="search" size={13} /> 查看详情
-                    </button>
-                    <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); toast('已加入「文献阅读」待读清单', 'ok'); }}>
-                      <Icon name="book" size={13} /> 去精读
-                    </button>
-                    {(p.url || p.doi || p.arxiv_id) && (
-                      <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); window.open(paperHomeUrl(p), '_blank', 'noopener,noreferrer'); }}>
-                        <Icon name="link" size={13} /> 论文主页
-                      </button>
-                    )}
+                  )}
+                  <div
+                    className="card card-hover"
+                    style={{
+                      flex: 1, minWidth: 0, marginBottom: 18, padding: '14px 16px', cursor: 'pointer',
+                      display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '160px 1fr', gap: isMobile ? 12 : 22,
+                      borderRadius: 14, border: '1px solid var(--line)', background: '#ffffff',
+                    }}
+                    onClick={() => setDetailPaper(p)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetailPaper(p); } }}
+                  >
+                    <img
+                      src={paperCoverDataUrl(p, index)}
+                      alt={p.title}
+                      loading="lazy"
+                      style={{ width: '100%', maxWidth: isMobile ? '100%' : 160, height: isMobile ? 170 : 200, objectFit: 'cover', borderRadius: 8, display: 'block' }}
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <div className="row g-1 wrap" style={{ marginBottom: 7 }}>
+                        <span style={{ fontSize: 11, color: '#7A5AA6', background: '#F3EFF8', padding: '2px 8px', borderRadius: 4, fontWeight: 600 }}>精选收录</span>
+                        <span style={{ fontSize: 11, color: '#D98A3D', background: '#FDF1E7', padding: '2px 8px', borderRadius: 4, fontWeight: 600 }}>新上线</span>
+                      </div>
+                      <div style={{ fontSize: 16, fontWeight: 700, color: '#1E1E1E', lineHeight: 1.5 }}>{p.title}</div>
+                      <p className="clamp2" style={{ margin: '8px 0 0', fontSize: 12.5, color: '#5A5A5A', lineHeight: 1.7 }}>{p.abstract}</p>
+                      <div className="row g-1 wrap text-xs text-muted" style={{ marginTop: 10 }}>
+                        <span>{p.authors}</span>
+                        <span>· {p.venue} {p.year}</span>
+                        <span>· 被引 {p.citations ?? '—'}</span>
+                        {p.has_code && <Tag color="green" style={{ fontSize: 10 }}><Icon name="branch" size={10} /> 开源代码</Tag>}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <PaperDetailModal paper={detailPaper} onClose={() => setDetailPaper(null)} />
@@ -696,6 +704,52 @@ export default function Topic() {
     </div>
   );
 }
+/** 时间线日期标签：完整日期显示 MM-DD，确无日期时退回年份 */
+function formatPaperDate(raw: any, year: any): string {
+  const value = String(raw || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return `${value.slice(5, 7)}-${value.slice(8, 10)}`;
+  return year ? String(year) : '—';
+}
+
+function escapeXml(value: string): string {
+  return String(value || '').replace(/[<>&'"]/g, (char) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[char] || char));
+}
+
+/** 生成论文封面 SVG 图片（真实 img 渲染，避免依赖外部图片服务） */
+function paperCoverDataUrl(paper: any, index: number): string {
+  const palettes = [
+    ['#3E6B63', '#8FB8AA'], ['#D9773F', '#F3B183'], ['#4C5B8A', '#9BA9D0'],
+    ['#7A5AA6', '#B9A4D8'], ['#2F6B3A', '#8EBF94'], ['#8A5A44', '#D2A98E'],
+  ];
+  const [bg, accent] = palettes[index % palettes.length];
+  const words = String(paper?.title || 'ACADEMIC PAPER').split(/\s+/);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    if ((current ? `${current} ${word}` : word).length > 18) {
+      if (current) lines.push(current);
+      current = word;
+    } else {
+      current = current ? `${current} ${word}` : word;
+    }
+  }
+  if (current) lines.push(current);
+  const titleLines = lines.slice(0, 4).map((line, i) => (
+    `<text x="22" y="${132 + i * 25}" font-size="17" font-weight="700" fill="#ffffff" font-family="Georgia, serif">${escapeXml(line)}</text>`
+  )).join('');
+  const venue = escapeXml(`${paper?.venue || 'PREPRINT'} · ${paper?.year || ''}`);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="400" viewBox="0 0 320 400">
+    <rect width="320" height="400" rx="12" fill="${bg}"/>
+    <circle cx="272" cy="54" r="86" fill="${accent}" opacity="0.55"/>
+    <circle cx="30" cy="360" r="58" fill="${accent}" opacity="0.28"/>
+    <rect x="22" y="30" width="42" height="5" rx="2.5" fill="${accent}"/>
+    <text x="22" y="76" font-size="9" letter-spacing="2" fill="#ffffff" opacity="0.72" font-family="Arial">SCIENCEX · PAPER</text>
+    ${titleLines}
+    <text x="22" y="356" font-size="10" fill="#ffffff" opacity="0.78" font-family="Arial">${venue}</text>
+  </svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 /** 论文主页链接：优先原文 URL，其次 DOI / arXiv */
 function paperHomeUrl(paper: any): string {
   if (paper?.url && /^https?:\/\//i.test(paper.url)) return paper.url;
@@ -725,7 +779,7 @@ function PaperDetailModal({ paper, onClose }: { paper: any | null; onClose: () =
   const pdf = paper?.pdf_url && /^https?:\/\//i.test(paper.pdf_url) ? paper.pdf_url : '';
   return (
     <Modal open onClose={onClose} title="论文详情与元数据画像" width="lg">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxHeight: '70vh', overflowY: 'auto', paddingRight: 4 }}>
         <div>
           <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.45, color: 'var(--ink)' }}>{paper.title}</div>
           <div className="text-small text-muted mt-1">
@@ -747,7 +801,7 @@ function PaperDetailModal({ paper, onClose }: { paper: any | null; onClose: () =
             <div className="row g-2 mt-2 wrap">
               {home && <button className="btn btn-primary btn-sm" onClick={() => window.open(home, '_blank', 'noopener,noreferrer')}><Icon name="link" size={13} /> 访问论文发表页面</button>}
               {pdf && <button className="btn btn-soft btn-sm" onClick={() => window.open(pdf, '_blank', 'noopener,noreferrer')}><Icon name="download" size={13} /> 开放获取 PDF</button>}
-              {paper.code_url && <button className="btn btn-ghost btn-sm" onClick={() => window.open(paper.code_url, '_blank', 'noopener,noreferrer')}><Icon name="branch" size={13} /> 代码仓库</button>}
+              {paper.code_url && <button className="btn btn-ghost btn-sm" onClick={() => window.open(/^https?:\/\//i.test(paper.code_url) ? paper.code_url : `https://${paper.code_url}`, '_blank', 'noopener,noreferrer')}><Icon name="branch" size={13} /> 代码仓库</button>}
             </div>
           </div>
           <div className="card card-pad" style={{ background: 'var(--bg-deep)' }}>

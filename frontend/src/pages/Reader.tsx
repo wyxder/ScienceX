@@ -15,7 +15,8 @@ import ReaderImportModal, { type ReaderImportPayload } from './reader/ReaderImpo
 import { useIsMobile } from '../hooks/useIsMobile';
 import {
   DEFAULT_BILINGUAL_SECTIONS,
-
+  DEFAULT_MINDMAP,
+  DEFAULT_SEVEN_SECTIONS,
   SEVEN_COLORS,
   readAsBase64,
   type LeftMode,
@@ -314,15 +315,15 @@ export default function Reader() {
     );
   }
 
-  /* 当前渲染的七段总结数组：只展示本次真实知识解析生成的内容，不再回退演示文案 */
-  const hasAnalysis = Boolean(doc?.analysis_meta);
+  /* 首屏直接展示内置示例；点击「重新分析」后由真实解析结果覆盖 */
+  const activeMindmap = doc?.mindmap || DEFAULT_MINDMAP;
   const activeSevenSummary =
-    hasAnalysis && doc?.seven_summary && doc.seven_summary.length >= 7
+    doc?.seven_summary && doc.seven_summary.length >= 7
       ? doc.seven_summary.map((s: any, idx: number) => ({
           key: s.key || `阶段 ${idx + 1}`,
           text: s.text || s.content,
         }))
-      : [];
+      : DEFAULT_SEVEN_SECTIONS;
 
   return (
     <div
@@ -812,31 +813,18 @@ export default function Reader() {
                     <strong style={{ fontSize: 15, color: 'var(--ink)' }}>论文逻辑架构交互思维导图</strong>
                     <div className="text-xs text-muted mt-1">支持层级展开收缩、节点缩放与拓扑全景</div>
                   </div>
-                  <button className="btn btn-soft btn-sm" onClick={() => toast('已导出导图高清矢量图 (SVG)', 'ok')}>
-                    <Icon name="download" size={13} /> 导出导图
-                  </button>
+                  <div className="row g-1">
+                    <button className="btn btn-soft btn-sm" onClick={analyze} disabled={!!task}>
+                      <Icon name="zap" size={13} /> {task ? '分析中…' : '重新分析'}
+                    </button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => toast('已导出导图高清矢量图 (SVG)', 'ok')}>
+                      <Icon name="download" size={13} /> 导出导图
+                    </button>
+                  </div>
                 </div>
-                {doc?.mindmap && hasAnalysis ? (
-                  <div style={{ background: '#ffffff', borderRadius: 14, padding: 12, border: '1px solid var(--line)', flex: 1, minHeight: isMobile ? 360 : 560, display: 'flex', flexDirection: 'column' }}>
-                    <Mindmap data={doc.mindmap} />
-                  </div>
-                ) : (
-                  <div className="empty" style={{ flex: 1, minHeight: isMobile ? 360 : 560, background: '#ffffff', borderRadius: 14, border: '1px solid var(--line)' }}>
-                    <div className="empty-ic">
-                      <Icon name="branch" size={30} />
-                    </div>
-                    <div className="text-small">
-                      {task ? '正在基于论文解析正文生成思维导图…' : '尚未生成思维导图'}
-                      <br />
-                      解析结果将直接取自当前文献正文，不包含演示占位内容
-                    </div>
-                    {!task && (
-                      <button className="btn btn-primary btn-sm mt-2" onClick={analyze}>
-                        <Icon name="zap" size={13} /> 生成知识解析
-                      </button>
-                    )}
-                  </div>
-                )}
+                <div style={{ background: '#ffffff', borderRadius: 14, padding: 12, border: '1px solid var(--line)', flex: 1, minHeight: isMobile ? 360 : 560, display: 'flex', flexDirection: 'column' }}>
+                  <Mindmap data={activeMindmap} />
+                </div>
               </div>
             )}
 
@@ -859,24 +847,9 @@ export default function Reader() {
                     </span>
                     <span style={{ fontWeight: 700, fontSize: 14.5 }}>论文结构化七段速览</span>
                   </div>
-                  <div className="row g-1">
-                    <button
-                      className="btn btn-soft btn-sm"
-                      onClick={() => {
-                        const allText = activeSevenSummary.map((s: any) => `${s.key}\n${s.text}`).join('\n\n');
-                        navigator.clipboard?.writeText(allText);
-                        toast('已复制完整七段式总结至剪贴板', 'ok');
-                      }}
-                    >
-                      <Icon name="copy" size={13} /> 复制速览
-                    </button>
-                    <button
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => toast('已生成学术卡片海报', 'ok')}
-                    >
-                      <Icon name="download" size={13} /> 导出卡片
-                    </button>
-                  </div>
+                  <button className="btn btn-soft btn-sm" onClick={analyze} disabled={!!task}>
+                    <Icon name="zap" size={13} /> {task ? '分析中…' : '重新分析'}
+                  </button>
                 </div>
 
                 {/* 七段式总结卡片列表：只展示真实解析生成内容 */}
@@ -1039,6 +1012,7 @@ export default function Reader() {
           if (docId) loadDoc(docId);
         }}
         onDone={() => {
+          setTask(null);
           if (docId) loadDoc(docId);
         }}
       />

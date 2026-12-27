@@ -106,44 +106,8 @@ export default function Writing() {
       {/* ===== 左一：文献阅读窗口（与文献阅读左栏保持一致） ===== */}
       <WritingReaderPane isMobile={isMobile} onDocChange={setRefDoc} />
 
-      {/* ===== 左二：稿件编辑器 ===== */}
-      <section style={{ flex: isMobile ? 'none' : '1.15 1 340px', minWidth: isMobile ? 0 : 300, width: isMobile ? '100%' : undefined, display: 'flex', flexDirection: 'column', gap: 12, maxHeight: isMobile ? 'none' : '100%' }}>
-        <div className="card card-pad" style={{ flex: 'none' }}>
-          <div className="row-between wrap g-2">
-            <div className="grow" style={{ minWidth: 220 }}>
-              <div className="fw-bold text-serif" style={{ fontSize: 14.5 }}>{ms?.title || '未命名稿件'}</div>
-              <div className="row g-1 mt-1 wrap">
-                <Tag color="amber">{ms?.status === 'polishing' ? '润色中' : ms?.status}</Tag>
-                <Tag color="gray">v{ms?.version ?? '—'}</Tag>
-                <Tag color="gray">{ms?.words ?? '—'} 词</Tag>
-                {saved ? <Tag color="green">已保存</Tag> : <Tag color="red">未保存</Tag>}
-              </div>
-            </div>
-            <div className="row g-1" style={{ flexWrap: 'wrap' }}>
-              <button className="btn btn-ghost btn-sm" onClick={() => setRefOpen(true)}><Icon name="book" size={13} />对照阅读</button>
-              <button className="btn btn-primary btn-sm" onClick={save} disabled={saved}><Icon name="download" size={13} />{saved ? '已保存' : '保存'}</button>
-            </div>
-          </div>
-        </div>
-        <div className="card" style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-          <textarea
-            value={content}
-            onChange={(e) => { setContent(e.target.value); setSaved(false); }}
-            spellCheck={false}
-            style={{
-              flex: 1, width: '100%', border: 'none', outline: 'none', resize: 'none', padding: '22px 26px', minHeight: isMobile ? 300 : undefined,
-              fontFamily: 'var(--font-serif)', fontSize: 14.5, lineHeight: 2, color: 'var(--ink)', background: 'transparent',
-            }}
-          />
-          <div className="row-between text-xs text-muted" style={{ padding: '8px 16px', borderTop: '1px solid var(--line)' }}>
-            <span>Markdown 模式 · 版本自动管理</span>
-            <span>{content.length} 字符</span>
-          </div>
-        </div>
-      </section>
-
       {/* ===== 右：写作工具 ===== */}
-      <section style={{ flex: isMobile ? 'none' : '1 1 330px', minWidth: isMobile ? 0 : 300, width: isMobile ? '100%' : undefined, display: 'flex', flexDirection: 'column', maxHeight: isMobile ? 'none' : '100%', overflow: 'hidden' }}>
+      <section style={{ flex: isMobile ? 'none' : '1 1 460px', minWidth: isMobile ? 0 : 320, width: isMobile ? '100%' : undefined, display: 'flex', flexDirection: 'column', maxHeight: isMobile ? 'none' : '100%', overflow: 'hidden' }}>
         <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           {/* 工具箱标题栏 */}
           <div
