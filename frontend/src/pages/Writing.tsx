@@ -33,7 +33,28 @@ export default function Writing() {
   const [refDoc, setRefDoc] = useState<any>(null);
   const [refOpen, setRefOpen] = useState(false);
   const [style, setStyle] = useState('academic');
+  const [splitPercent, setSplitPercent] = useState(38);
+  const [dragging, setDragging] = useState(false);
+  const layoutRef = useRef<HTMLDivElement>(null);
   const booted = useRef(false);
+
+  /* 左右窗口拖拽分隔：限制 28%–52%，双击分隔条恢复默认比例 */
+  useEffect(() => {
+    if (!dragging) return;
+    const handleMove = (event: MouseEvent) => {
+      const rect = layoutRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const percent = ((event.clientX - rect.left) / rect.width) * 100;
+      setSplitPercent(Math.min(52, Math.max(28, percent)));
+    };
+    const handleUp = () => setDragging(false);
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleUp);
+    };
+  }, [dragging]);
 
   useEffect(() => {
     (async () => {
@@ -94,6 +115,7 @@ export default function Writing() {
 
   return (
     <div
+      ref={layoutRef}
       className="page page-full"
       style={{
         gap: 14,
@@ -103,8 +125,19 @@ export default function Writing() {
         height: isMobile ? 'auto' : undefined,
       }}
     >
-      {/* ===== 左一：文献阅读窗口（与文献阅读左栏保持一致） ===== */}
-      <WritingReaderPane isMobile={isMobile} onDocChange={setRefDoc} />
+      {/* ===== 左：文献阅读窗口（与文献阅读左栏保持一致） ===== */}
+      <WritingReaderPane isMobile={isMobile} onDocChange={setRefDoc} widthPercent={splitPercent} />
+
+      {!isMobile && (
+        <div
+          style={{ width: 10, flex: 'none', cursor: 'col-resize', display: 'flex', alignItems: 'center', justifyContent: 'center', userSelect: 'none' }}
+          onMouseDown={() => setDragging(true)}
+          onDoubleClick={() => setSplitPercent(38)}
+          title="按住左右拖动调整左右窗口宽度，双击恢复默认"
+        >
+          <div style={{ width: dragging ? 3 : 2, height: 52, borderRadius: 3, background: dragging ? 'var(--brand)' : 'var(--line)', transition: 'background 0.2s, width 0.2s' }} />
+        </div>
+      )}
 
       {/* ===== 右：写作工具 ===== */}
       <section style={{ flex: isMobile ? 'none' : '1 1 460px', minWidth: isMobile ? 0 : 320, width: isMobile ? '100%' : undefined, display: 'flex', flexDirection: 'column', maxHeight: isMobile ? 'none' : '100%', overflow: 'hidden' }}>

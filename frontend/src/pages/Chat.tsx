@@ -69,7 +69,7 @@ export default function Chat() {
   const [skills, setSkills] = useState<SkillItem[]>([]);
   const [keyword, setKeyword] = useState('');
   const [recording, setRecording] = useState(false);
-  const [agentMode, setAgentMode] = useState<AgentMode>('plan_execute');
+  const [agentMode, setAgentMode] = useState<AgentMode>('general');
   const [showMemoryDrawer, setShowMemoryDrawer] = useState(false);
   const [memoryCount, setMemoryCount] = useState<number>(0);
   const [sidebarOpen, setSidebarOpen] = useState(false); // 默认不显示，点击按钮才展开

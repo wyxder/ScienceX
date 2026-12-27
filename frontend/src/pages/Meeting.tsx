@@ -56,6 +56,43 @@ function templatePreviewDataUrl(template: typeof PPT_TEMPLATES[number], index: n
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+/* 生成结果区默认展示的示例界面（标记为示例，实际生成后替换） */
+const DEMO_DECK_RESULT = {
+  file_name: '组会汇报_示例_研究进展.pptx',
+  pages: 12,
+  template_name: '学术严谨 · 森绿',
+  is_demo: true,
+  outline: [
+    { page: 1, title: '封面', note: '题目 · 汇报人 · 日期' },
+    { page: 2, title: '汇报大纲', note: '研究背景 / 方法 / 实验 / 计划' },
+    { page: 3, title: '研究背景与科学问题', note: '领域痛点 · 研究动机' },
+    { page: 4, title: '方法框架', note: '整体架构 · 关键模块' },
+    { page: 5, title: '实验设置', note: '数据集 · 协议 · 指标' },
+    { page: 6, title: '主结果', note: 'UF1 / UAR 对比' },
+    { page: 7, title: '消融实验', note: '模块贡献分析' },
+    { page: 8, title: 'SOTA 对标', note: '统一协议比较' },
+    { page: 9, title: '结果可视化', note: '趋势与误差分析' },
+    { page: 10, title: '问题与讨论', note: '失败案例 · 风险' },
+    { page: 11, title: '下周计划', note: '实验 / 写作 / 投稿' },
+    { page: 12, title: 'Q&A', note: '致谢与讨论' },
+  ],
+};
+
+function downloadBase64File(base64: string, fileName: string) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 export default function Meeting() {
   const toast = useToast();
   const isMobile = useIsMobile();
@@ -63,7 +100,8 @@ export default function Meeting() {
   const [source, setSource] = useState('up9 baseline 多数据集验证进展');
   const [template, setTemplate] = useState('academic-green');
   const [taskId, setTaskId] = useState<string | null>(null);
-  const [deckResult, setDeckResult] = useState<any>(null);
+  const [deckResult, setDeckResult] = useState<any>(DEMO_DECK_RESULT);
+  const [deckIsDemo, setDeckIsDemo] = useState(true);
   /* 导师建议 */
   const [advice, setAdvice] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,16 +123,23 @@ export default function Meeting() {
     try {
       const r = await api<{ task_id: string }>('/deck/generate', { method: 'POST', body: { source, template } });
       setTaskId(r.task_id);
-      setDeckResult(null);
+      setDeckIsDemo(true);
+      setDeckResult({ ...DEMO_DECK_RESULT, template_name: PPT_TEMPLATES.find((item) => item.id === template)?.name || DEMO_DECK_RESULT.template_name });
     } catch (error: any) {
       toast(error?.message || 'PPT 生成失败，请稍后重试', 'err');
     }
   };
 
   const downloadDeck = async () => {
-    if (!deckResult?.download_url) return;
+    if (deckIsDemo) return toast('当前为示例结果，请先点击「生成汇报 PPT」', 'info');
+    if (!deckResult?.file_name) return;
     try {
-      await downloadBlob(deckResult.download_url, deckResult.file_name || '组会汇报.pptx');
+      // Serverless 下优先使用任务返回的 base64，避免跨实例下载 404
+      if (deckResult.data_base64) {
+        downloadBase64File(deckResult.data_base64, deckResult.file_name);
+      } else {
+        await downloadBlob(deckResult.download_url, deckResult.file_name);
+      }
       toast('PPT 已开始下载');
     } catch (error: any) {
       toast(error?.message || 'PPT 下载失败，请重新生成', 'err');
@@ -203,6 +248,7 @@ export default function Meeting() {
               <Tag color="green"><Icon name="check" size={11} />{deckResult.file_name}</Tag>
               <Tag color="gray">{deckResult.pages} 页</Tag>
               {deckResult.template_name && <Tag color="blue">{deckResult.template_name}</Tag>}
+              {deckIsDemo && <Tag color="amber">示例结果</Tag>}
             </div>
             <div className="card card-pad" style={{ background: 'var(--brand-softer)', borderColor: 'var(--brand-soft)' }}>
               <div className="text-xs text-muted mb-1">PPT 大纲</div>
@@ -303,7 +349,7 @@ export default function Meeting() {
         </div>
       </div>
 
-      <TaskRunner taskId={taskId} title="组会 PPT 生成" onClose={() => setTaskId(null)} onDone={(r) => setDeckResult(r)} />
+      <TaskRunner taskId={taskId} title="组会 PPT 生成" onClose={() => setTaskId(null)} onDone={(r) => { setDeckResult(r); setDeckIsDemo(false); }} />
     </div>
   );
 }

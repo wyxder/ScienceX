@@ -11,9 +11,11 @@ import { readAsBase64 } from '../reader/readerShared';
 interface WritingReaderPaneProps {
   isMobile: boolean;
   onDocChange?: (doc: any | null) => void;
+  /** 左侧窗口占写作页宽度百分比，由父级拖拽分隔条控制 */
+  widthPercent?: number;
 }
 
-export default function WritingReaderPane({ isMobile, onDocChange }: WritingReaderPaneProps) {
+export default function WritingReaderPane({ isMobile, onDocChange, widthPercent = 38 }: WritingReaderPaneProps) {
   const toast = useToast();
   const [docs, setDocs] = useState<any[] | null>(null);
   const [docId, setDocId] = useState<string | null>(null);
@@ -159,8 +161,10 @@ export default function WritingReaderPane({ isMobile, onDocChange }: WritingRead
   return (
     <section
       style={{
-        flex: isMobile ? 'none' : '0 0 330px',
-        minWidth: isMobile ? 0 : 280,
+        flex: isMobile ? 'none' : `0 0 ${widthPercent}%`,
+        minWidth: isMobile ? 0 : 300,
+        maxWidth: isMobile ? undefined : '52%',
+        marginLeft: isMobile ? 0 : 8,
         width: isMobile ? '100%' : undefined,
         display: 'flex',
         flexDirection: 'column',
@@ -172,7 +176,11 @@ export default function WritingReaderPane({ isMobile, onDocChange }: WritingRead
         <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--line)', background: 'var(--bg-deep)' }}>
           <div className="row-between items-center g-2">
             <div style={{ minWidth: 0 }}>
-              <div className="fw-bold" style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={doc?.title || '文献阅读'}>
+              <div
+                className="fw-bold"
+                style={{ fontSize: 13, lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
+                title={doc?.title || '文献阅读'}
+              >
                 {doc?.title || '文献阅读'}
               </div>
               <div className="text-xs text-muted" style={{ marginTop: 2 }}>

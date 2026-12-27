@@ -5,9 +5,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-
-const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, '../../.data');
-const DECKS_DIR = path.join(DATA_DIR, 'decks');
+// 与服务端持久化共用可写目录：本地 .data；Vercel/Lambda 只读文件系统自动回退到 /tmp
+const { dataDir } = require('./store');
+const DECKS_DIR = path.join(dataDir, 'decks');
 
 const TEMPLATES = [
   { id: 'academic-green', name: '学术严谨 · 森绿', desc: '顶会答辩 / 组会汇报', bg: 'FFFFFF', ink: '1F2A24', accent: '1B7A5E', soft: 'E8F3EE', second: 'C2762B' },
@@ -227,6 +227,7 @@ async function buildDeck({ source = '', template = 'academic-green', userId = nu
   const id = crypto.randomUUID();
   const filePath = path.join(DECKS_DIR, `${id}.pptx`);
   await pptx.writeFile({ fileName: filePath });
+  const buffer = fs.readFileSync(filePath);
   return {
     id,
     file_name: `组会汇报_${topic.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 24) || '科研进展'}.pptx`,
@@ -235,6 +236,9 @@ async function buildDeck({ source = '', template = 'academic-green', userId = nu
     template: tpl.id,
     template_name: tpl.name,
     download_url: `/api/v1/decks/${id}/download`,
+    // Serverless 多实例时下载请求可能落到另一实例，前端可用 base64 直接触发本地下载
+    data_base64: buffer.toString('base64'),
+    file_size: buffer.length,
     generated_at: new Date().toISOString(),
   };
 }

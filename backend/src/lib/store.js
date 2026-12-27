@@ -982,7 +982,7 @@ module.exports = {
   projects, teams, knowledgeBases, experiments, gpuNodes, sotaLeaderboard, charts,
   chartTemplates, journals, submissionTracks, manuscripts, reviewReports, adviceRecords,
   skills, mcpServers, usageRecords, orders, subscription, plans, auditLogs, papersDaily,
-  recentOutputs, tasks, researchMemories, id, now, daysAgo, daysAhead, persist, flush,
+  recentOutputs, tasks, researchMemories, id, now, daysAgo, daysAhead, persist, flush, dataDir,
   evalRuns, evalBaselines,
   rsiSamples, rsiAttributions, rsiProposals, rsiShadowReports,
   rsiReleases, rsiAuditLogs, rsiPolicyVersions,

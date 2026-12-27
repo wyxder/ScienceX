@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import Icon from '../components/Icon';
 import { MetricBar, RadarChart } from '../components/charts';
-import { Empty, Modal, ScoreRing, Skeleton, Tabs, Tag, useToast } from '../components/ui';
+import { Empty, ScoreRing, Skeleton, Tabs, Tag, useToast } from '../components/ui';
 import { TaskRunner } from '../components/TaskRunner';
 import { useIsMobile } from '../hooks/useIsMobile';
 
@@ -310,45 +310,46 @@ export default function Topic() {
                       )}
                     </div>
                   )}
-                  <div
-                    className="card card-hover"
-                    style={{
-                      flex: 1, minWidth: 0, marginBottom: 18, padding: '14px 16px', cursor: 'pointer',
-                      display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '160px 1fr', gap: isMobile ? 12 : 22,
-                      borderRadius: 14, border: '1px solid var(--line)', background: '#ffffff',
-                    }}
-                    onClick={() => setDetailPaper(p)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetailPaper(p); } }}
-                  >
-                    <img
-                      src={paperCoverDataUrl(p, index)}
-                      alt={p.title}
-                      loading="lazy"
-                      style={{ width: '100%', maxWidth: isMobile ? '100%' : 160, height: isMobile ? 170 : 200, objectFit: 'cover', borderRadius: 8, display: 'block' }}
-                    />
-                    <div style={{ minWidth: 0 }}>
-                      <div className="row g-1 wrap" style={{ marginBottom: 7 }}>
-                        <span style={{ fontSize: 11, color: '#7A5AA6', background: '#F3EFF8', padding: '2px 8px', borderRadius: 4, fontWeight: 600 }}>精选收录</span>
-                        <span style={{ fontSize: 11, color: '#D98A3D', background: '#FDF1E7', padding: '2px 8px', borderRadius: 4, fontWeight: 600 }}>新上线</span>
-                      </div>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: '#1E1E1E', lineHeight: 1.5 }}>{p.title}</div>
-                      <p className="clamp2" style={{ margin: '8px 0 0', fontSize: 12.5, color: '#5A5A5A', lineHeight: 1.7 }}>{p.abstract}</p>
-                      <div className="row g-1 wrap text-xs text-muted" style={{ marginTop: 10 }}>
-                        <span>{p.authors}</span>
-                        <span>· {p.venue} {p.year}</span>
-                        <span>· 被引 {p.citations ?? '—'}</span>
-                        {p.has_code && <Tag color="green" style={{ fontSize: 10 }}><Icon name="branch" size={10} /> 开源代码</Tag>}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      className="card card-hover"
+                      style={{
+                        marginBottom: 18, padding: '14px 16px', cursor: 'pointer',
+                        display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '160px 1fr', gap: isMobile ? 12 : 22,
+                        borderRadius: 14, border: '1px solid var(--line)', background: '#ffffff',
+                      }}
+                      onClick={() => setDetailPaper(detailPaper === p ? null : p)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetailPaper(detailPaper === p ? null : p); } }}
+                    >
+                      <img
+                        src={paperCoverDataUrl(p, index)}
+                        alt={p.title}
+                        loading="lazy"
+                        style={{ width: '100%', maxWidth: isMobile ? '100%' : 160, height: isMobile ? 170 : 200, objectFit: 'cover', borderRadius: 8, display: 'block' }}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <div className="row g-1 wrap" style={{ marginBottom: 7 }}>
+                          <span style={{ fontSize: 11, color: '#7A5AA6', background: '#F3EFF8', padding: '2px 8px', borderRadius: 4, fontWeight: 600 }}>精选收录</span>
+                          <span style={{ fontSize: 11, color: '#D98A3D', background: '#FDF1E7', padding: '2px 8px', borderRadius: 4, fontWeight: 600 }}>新上线</span>
+                        </div>
+                        <div style={{ fontSize: 16, fontWeight: 700, color: '#1E1E1E', lineHeight: 1.5 }}>{p.title}</div>
+                        <p className="clamp2" style={{ margin: '8px 0 0', fontSize: 12.5, color: '#5A5A5A', lineHeight: 1.7 }}>{p.abstract}</p>
+                        <div className="row g-1 wrap text-xs text-muted" style={{ marginTop: 10 }}>
+                          <span>{p.authors}</span>
+                          <span>· {p.venue} {p.year}</span>
+                          <span>· 被引 {p.citations ?? '—'}</span>
+                          {p.has_code && <Tag color="green" style={{ fontSize: 10 }}><Icon name="branch" size={10} /> 开源代码</Tag>}
+                        </div>
                       </div>
                     </div>
+                    {detailPaper === p && <PaperDetailPanel paper={p} onClose={() => setDetailPaper(null)} />}
                   </div>
                 </div>
               );
             })}
           </div>
-
-          <PaperDetailModal paper={detailPaper} onClose={() => setDetailPaper(null)} />
         </div>
       )}
 
@@ -772,14 +773,19 @@ function paperProfile(paper: any) {
   ];
 }
 
-function PaperDetailModal({ paper, onClose }: { paper: any | null; onClose: () => void }) {
-  if (!paper) return null;
+function PaperDetailPanel({ paper, onClose }: { paper: any; onClose: () => void }) {
   const profile = paperProfile(paper);
   const home = paperHomeUrl(paper);
   const pdf = paper?.pdf_url && /^https?:\/\//i.test(paper.pdf_url) ? paper.pdf_url : '';
   return (
-    <Modal open onClose={onClose} title="论文详情与元数据画像" width="lg">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxHeight: '70vh', overflowY: 'auto', paddingRight: 4 }}>
+    <div className="card card-pad anim-pop" style={{ marginBottom: 18, border: '1px solid var(--brand-soft)', background: '#ffffff' }}>
+      <div className="row-between items-center mb-2">
+        <span className="fw-bold" style={{ fontSize: 14 }}>论文详情与元数据画像</span>
+        <button className="btn btn-ghost btn-icon" onClick={onClose} aria-label="关闭论文详情" title="收起">
+          <Icon name="x" size={15} />
+        </button>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxHeight: '62vh', overflowY: 'auto', paddingRight: 4 }}>
         <div>
           <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.45, color: 'var(--ink)' }}>{paper.title}</div>
           <div className="text-small text-muted mt-1">
@@ -817,6 +823,6 @@ function PaperDetailModal({ paper, onClose }: { paper: any | null; onClose: () =
           </div>
         </div>
       </div>
-    </Modal>
+    </div>
   );
 }
