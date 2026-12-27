@@ -26,6 +26,7 @@ function paragraphText(paragraph) {
 
 /** 将文档结构化正文压成带章节标题的上下文，供模型与启发式规则共用 */
 function buildDocumentContext(doc, maxChars = MAX_CONTEXT_CHARS) {
+  if (doc?.parse_meta?.engine === 'placeholder') return '';
   const sections = Array.isArray(doc?.structured?.sections) ? doc.structured.sections : [];
   const parts = [];
   for (const section of sections) {
@@ -74,6 +75,9 @@ function pickExcerpt(doc, patterns, fallback = '') {
 
 /** 基于原文的思维导图（无模型时使用，节点标题均来自章节与段落首句） */
 function heuristicMindmap(doc) {
+  if (doc?.parse_meta?.engine === 'placeholder') {
+    return { title: clip(doc?.title || '暂无可读正文', 40), children: [{ title: '未提取到可读文本层', children: [] }] };
+  }
   const sections = Array.isArray(doc?.structured?.sections) ? doc.structured.sections : [];
   const children = sections
     .filter((section) => (section.paragraphs || []).length)
@@ -94,6 +98,9 @@ function heuristicMindmap(doc) {
 
 /** 基于原文的七段速览（无模型时使用，文案取自原文，缺失维度明确说明） */
 function heuristicSeven(doc) {
+  if (doc?.parse_meta?.engine === 'placeholder') {
+    return SEVEN_KEYS.map((key) => ({ key, text: '当前文件未提取到可读文本层，无法生成该维度内容。' }));
+  }
   const sections = Array.isArray(doc?.structured?.sections) ? doc.structured.sections : [];
   const firstParagraph = sections
     .flatMap((section) => (section.paragraphs || []).map(paragraphText))

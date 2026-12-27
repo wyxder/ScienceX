@@ -18,7 +18,7 @@ const router = require('../lib/router').createRouter();
 /* ---------- 文档列表与导入 REQ-READ-01 ---------- */
 router.get('/documents', auth, (req, res) => {
   const items = store.documents.filter((doc) => canAccess(doc, req.user.id)).map(({ structured, mindmap, seven_summary, citation_graph, rag_chunks, ...meta }) => ({
-    ...meta, summary_ready: !!(mindmap && seven_summary), graph_ready: !!citation_graph,
+    ...meta, summary_ready: !!(meta.analysis_meta && mindmap && seven_summary), graph_ready: !!citation_graph,
   }));
   ok(res, { items, total: items.length });
 });
@@ -243,6 +243,7 @@ router.get('/documents/:id/citation-graph', auth, (req, res) => {
  * 拼接当前文档可读正文，作为论文 Agent 的全文上下文
  */
 function buildDocumentFulltext(doc, maxChars = 30000) {
+  if (doc?.parse_meta?.engine === 'placeholder') return '';
   const sections = doc.structured?.sections || [];
   const parts = sections
     .map((section) => {

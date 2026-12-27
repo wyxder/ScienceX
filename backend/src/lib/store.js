@@ -42,7 +42,7 @@ const users = [
 const sessions = new Map(); // token -> { user_id, expires_at }
 
 const builtinModels = [
-  { id: 'm-deepseek-flash', name: 'DeepSeek V4.1 Flash', model_name: 'DeepSeek-Flash', provider: 'deepseek', tag: '极速推理 · 默认推荐', context: '64K', enabled: true, builtin: true, status: 'connected' },
+  { id: 'm-deepseek-flash', name: 'DeepSeek V4.1 Flash', model_name: 'DeepSeek-Flash', provider: 'deepseek', timeout_ms: 120000, tag: '极速推理 · 默认推荐', context: '64K', enabled: true, builtin: true, status: 'connected' },
   // ↓↓ OpenAI Next 统一文本网关（OpenAI 兼容 /v1/chat/completions，同一套 SDK 切换多厂商模型，均已实测连通）
   { id: 'm-gpt-sol', name: 'GPT-6.1 Sol', model_name: 'gpt-6.1-sol', provider: 'openai', base_url: 'https://api.openai-next.com/v1', api_key_env: 'OPENAINEXT_API_KEY', timeout_ms: 90000, tag: '通用旗舰 · 深度推理', context: '128K', enabled: true, builtin: true, status: 'connected' },
   { id: 'm-claude', name: 'Claude Sonnet 5', model_name: 'claude-sonnet-5', provider: 'openai', base_url: 'https://api.openai-next.com/v1', api_key_env: 'OPENAINEXT_API_KEY', timeout_ms: 90000, tag: '长文写作 · 学术润色', context: '200K', enabled: true, builtin: true, status: 'connected' },
