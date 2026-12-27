@@ -759,55 +759,198 @@ function paperHomeUrl(paper: any): string {
   return '';
 }
 
+/** 论文来源列表：优先多源命中字段，兼容单 source 结构并去重 */
+function paperSources(paper: any): string[] {
+  const sources = Array.isArray(paper?.sources) ? paper.sources.filter(Boolean).map(String) : [];
+  if (sources.length) return Array.from(new Set(sources));
+  return paper?.source ? [String(paper.source)] : [];
+}
+
+/** 论文关键词：部分来源返回单一字符串，统一为数组 */
+function paperKeywords(paper: any): string[] {
+  const raw = Array.isArray(paper?.keywords) ? paper.keywords : String(paper?.keywords || '').split(/[;,，；]/);
+  return raw.filter(Boolean).map((item: any) => String(item).trim()).filter(Boolean);
+}
+
+/** 论文量化指标：统一为可渲染的键值对 */
+function paperMetrics(paper: any): Array<[string, string]> {
+  if (!paper?.metrics || typeof paper.metrics !== 'object' || Array.isArray(paper.metrics)) return [];
+  return Object.entries(paper.metrics).map(([key, value]) => [key, String(value)]);
+}
+
 /** 论文元数据画像：明确标注为启发式估算，不作为论文质量结论 */
 function paperProfile(paper: any) {
   const citations = Number(paper?.citations) || 0;
   const year = Number(paper?.year) || null;
   const abstractLength = String(paper?.abstract || '').length;
+  const sources = paperSources(paper);
+  const keywords = paperKeywords(paper);
+  const datasets = Array.isArray(paper?.datasets) ? paper.datasets.filter(Boolean) : [];
+  const metricCount = paperMetrics(paper).length;
   return [
-    { label: '影响力', value: Math.min(100, Math.round(Math.log10(citations + 1) * 30)), hint: `被引 ${citations} 次` },
-    { label: '时效性', value: year ? Math.max(20, Math.min(100, 100 - (2026 - year) * 9)) : 50, hint: year ? `发表于 ${year} 年` : '年份未知' },
-    { label: '可复现性', value: paper?.has_code ? 90 : 35, hint: paper?.has_code ? '已提供开源代码' : '暂未发现代码链接' },
-    { label: '信息完整度', value: abstractLength ? Math.min(100, 40 + Math.max(0, Math.round(abstractLength / 8))) : 25, hint: `摘要 ${abstractLength} 字符` },
-    { label: '来源覆盖', value: Math.min(100, 40 + (paper?.sources?.length || 1) * 20), hint: `${paper?.sources?.length || 1} 个检索源命中` },
+    {
+      label: '影响力',
+      value: Math.min(100, Math.round(Math.log10(citations + 1) * 30)),
+      hint: `被引 ${citations} 次 · ${citations >= 50 ? '领域关注度较高' : citations >= 10 ? '引用稳步积累' : '引用仍在积累'}`,
+    },
+    {
+      label: '时效性',
+      value: year ? Math.max(20, Math.min(100, 100 - (2026 - year) * 9)) : 50,
+      hint: year ? `发表于 ${year} 年 · ${2026 - year <= 2 ? '近三年新作' : `${2026 - year} 年前发表`}` : '年份未知',
+    },
+    {
+      label: '可复现性',
+      value: paper?.has_code ? 90 : 35,
+      hint: paper?.has_code ? `已提供开源代码${datasets.length ? ` · 覆盖 ${datasets.length} 个基准数据集` : ''}` : '暂未发现公开代码链接',
+    },
+    {
+      label: '信息完整度',
+      value: abstractLength ? Math.min(100, 40 + Math.max(0, Math.round(abstractLength / 8))) : 25,
+      hint: [
+        `摘要 ${abstractLength} 字符`,
+        keywords.length ? `${keywords.length} 个关键词` : '',
+        metricCount ? `${metricCount} 项量化指标` : '',
+      ].filter(Boolean).join(' · '),
+    },
+    {
+      label: '来源覆盖',
+      value: Math.min(100, 40 + (sources.length || 1) * 20),
+      hint: sources.length ? `${sources.join(' / ')} 共 ${sources.length} 个检索源命中` : '1 个检索源命中',
+    },
   ];
+}
+
+/** 元数据画像摘要：把五维分数与来源/数据集/指标等字段组织成可读的详细解读 */
+function paperProfileSummary(paper: any, profile: ReturnType<typeof paperProfile>): string {
+  const year = Number(paper?.year) || null;
+  const citations = Number(paper?.citations) || 0;
+  const sources = paperSources(paper);
+  const keywords = paperKeywords(paper);
+  const datasets = Array.isArray(paper?.datasets) ? paper.datasets.filter(Boolean) : [];
+  const metricCount = paperMetrics(paper).length;
+  const strongest = [...profile].sort((a, b) => b.value - a.value)[0];
+  const weakest = [...profile].sort((a, b) => a.value - b.value)[0];
+  const citationText = citations >= 50 ? '已形成较高的领域关注度' : citations >= 10 ? '引用处于稳步积累阶段' : '发表时间较短，引用仍在积累';
+  const codeText = paper?.has_code ? '论文提供开源代码仓库' : '论文暂未提供公开代码';
+  const dataText = datasets.length ? `实验覆盖 ${datasets.join(' / ')} 等 ${datasets.length} 个公开基准` : '未在元数据中声明公开数据集';
+  const keywordText = keywords.length ? `主题聚焦 ${keywords.slice(0, 4).join('、')}` : '关键词信息暂缺';
+  const abstractLength = String(paper?.abstract || '').length;
+  const sourceCount = sources.length || 1;
+  return [
+    `该文献发表于 ${paper?.venue || '未提供 venue'}（${year || '年份未知'}），累计被引 ${citations} 次，${citationText}；`,
+    `${codeText}，${dataText}，${keywordText}。`,
+    `摘要共 ${abstractLength} 字符${metricCount ? `，提取到 ${metricCount} 项量化指标` : ''}，并由 ${sourceCount} 个检索源共同覆盖。`,
+    `五维画像中「${strongest.label}」得分最高（${strongest.value} 分），「${weakest.label}」相对偏低（${weakest.value} 分），`,
+    '建议结合原文与实验设置综合判断其参考价值。',
+  ].join('');
 }
 
 function PaperDetailPanel({ paper, onClose }: { paper: any; onClose: () => void }) {
   const profile = paperProfile(paper);
+  const sources = paperSources(paper);
+  const keywords = paperKeywords(paper);
+  const datasets = Array.isArray(paper?.datasets) ? paper.datasets.filter(Boolean) : [];
+  const metrics = paperMetrics(paper);
   const home = paperHomeUrl(paper);
   const pdf = paper?.pdf_url && /^https?:\/\//i.test(paper.pdf_url) ? paper.pdf_url : '';
   return (
-    <div className="card card-pad anim-pop" style={{ marginBottom: 18, border: '1px solid var(--brand-soft)', background: '#ffffff' }}>
+    <div
+      className="card card-pad anim-pop"
+      style={{ marginBottom: 18, border: '1px solid var(--brand-soft)', background: '#ffffff' }}
+    >
       <div className="row-between items-center mb-2">
         <span className="fw-bold" style={{ fontSize: 14 }}>论文详情与元数据画像</span>
         <button className="btn btn-ghost btn-icon" onClick={onClose} aria-label="关闭论文详情" title="收起">
           <Icon name="x" size={15} />
         </button>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxHeight: '62vh', overflowY: 'auto', paddingRight: 4 }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+          maxHeight: '62vh',
+          overflowY: 'auto',
+          paddingRight: 4,
+        }}
+      >
         <div>
           <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.45, color: 'var(--ink)' }}>{paper.title}</div>
           <div className="text-small text-muted mt-1">
-            {paper.authors || '作者信息未提供'} · <span style={{ color: 'var(--brand-deep)', fontWeight: 600 }}>{paper.venue || '未提供发表 venue'}</span> · {paper.year || '年份未知'}
+            {paper.authors || '作者信息未提供'} ·{' '}
+            <span style={{ color: 'var(--brand-deep)', fontWeight: 600 }}>{paper.venue || '未提供发表 venue'}</span>
+            {' '}· {paper.year || '年份未知'}
           </div>
           <div className="row g-1 mt-2 wrap">
-            {(paper.sources || [paper.source]).filter(Boolean).map((source: string) => <Tag key={source} color="gray">{source}</Tag>)}
+            {sources.map((source) => <Tag key={source} color="gray">{source}</Tag>)}
             {paper.has_code && <Tag color="green"><Icon name="branch" size={11} /> 开源代码</Tag>}
+            {paper.open_access && <Tag color="green">开放获取</Tag>}
             {paper.doi && <Tag color="amber">DOI: {paper.doi}</Tag>}
           </div>
+          {keywords.length > 0 && (
+            <div className="row g-1 mt-2 wrap">
+              {keywords.map((keyword) => <Tag key={keyword} color="gray">{keyword}</Tag>)}
+            </div>
+          )}
         </div>
 
         <div className="grid grid-2" style={{ gap: 18, alignItems: 'start' }}>
           <div>
-            <div className="field-label">摘要</div>
+            <div className="field-label">摘要（完整）</div>
             <p className="text-small" style={{ lineHeight: 1.8, color: 'var(--ink-2)', textAlign: 'justify' }}>
               {paper.abstract || '该来源未返回摘要。'}
             </p>
+            {(datasets.length > 0 || metrics.length > 0 || paper.references_count != null) && (
+              <div className="card card-pad mt-2" style={{ background: 'var(--bg-deep)' }}>
+                <div className="fw-bold text-small mb-1">研究元数据</div>
+                {datasets.length > 0 && (
+                  <div className="text-xs text-muted" style={{ lineHeight: 1.8 }}>
+                    <strong>数据集：</strong>{datasets.join(' · ')}
+                  </div>
+                )}
+                {metrics.length > 0 && (
+                  <div className="text-xs text-muted" style={{ lineHeight: 1.8 }}>
+                    <strong>量化指标：</strong>{metrics.map(([key, value]) => `${key} ${value}`).join(' · ')}
+                  </div>
+                )}
+                {paper.references_count != null && (
+                  <div className="text-xs text-muted" style={{ lineHeight: 1.8 }}>
+                    <strong>参考文献：</strong>{paper.references_count} 篇 · {paper.open_access ? '开放获取' : '订阅获取'}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="row g-2 mt-2 wrap">
-              {home && <button className="btn btn-primary btn-sm" onClick={() => window.open(home, '_blank', 'noopener,noreferrer')}><Icon name="link" size={13} /> 访问论文发表页面</button>}
-              {pdf && <button className="btn btn-soft btn-sm" onClick={() => window.open(pdf, '_blank', 'noopener,noreferrer')}><Icon name="download" size={13} /> 开放获取 PDF</button>}
-              {paper.code_url && <button className="btn btn-ghost btn-sm" onClick={() => window.open(/^https?:\/\//i.test(paper.code_url) ? paper.code_url : `https://${paper.code_url}`, '_blank', 'noopener,noreferrer')}><Icon name="branch" size={13} /> 代码仓库</button>}
+              {home && (
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={() => window.open(home, '_blank', 'noopener,noreferrer')}
+                >
+                  <Icon name="link" size={13} /> 访问论文发表页面
+                </button>
+              )}
+              {pdf && (
+                <button
+                  className="btn btn-soft btn-sm"
+                  onClick={() => window.open(pdf, '_blank', 'noopener,noreferrer')}
+                >
+                  <Icon name="download" size={13} /> 开放获取 PDF
+                </button>
+              )}
+              {paper.code_url && (
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() =>
+                    window.open(
+                      /^https?:\/\//i.test(paper.code_url) ? paper.code_url : `https://${paper.code_url}`,
+                      '_blank',
+                      'noopener,noreferrer'
+                    )
+                  }
+                >
+                  <Icon name="branch" size={13} /> 代码仓库
+                </button>
+              )}
             </div>
           </div>
           <div className="card card-pad" style={{ background: 'var(--bg-deep)' }}>
@@ -817,9 +960,28 @@ function PaperDetailPanel({ paper, onClose }: { paper: any; onClose: () => void 
             </div>
             <RadarChart axes={profile} size={250} />
             <div style={{ marginTop: 4 }}>
-              {profile.map((item) => <MetricBar key={item.label} label={item.label} value={item.value} />)}
+              {profile.map((item) => (
+                <div key={item.label} style={{ marginBottom: 10 }}>
+                  <MetricBar label={item.label} value={item.value} />
+                  <div className="text-xs text-muted" style={{ marginTop: 3, lineHeight: 1.6 }}>{item.hint}</div>
+                </div>
+              ))}
             </div>
-            <div className="text-xs text-muted mt-1">* 画像由被引、年份、开源状态、摘要与来源覆盖估算，不代表论文质量评价。</div>
+            <div
+              style={{
+                marginTop: 10,
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: '#ffffff',
+                border: '1px solid var(--line)',
+              }}
+            >
+              <div className="fw-bold text-xs" style={{ marginBottom: 4, color: 'var(--brand-deep)' }}>画像摘要</div>
+              <p className="text-xs text-muted" style={{ margin: 0, lineHeight: 1.8, textAlign: 'justify' }}>
+                {paperProfileSummary(paper, profile)}
+              </p>
+            </div>
+            <div className="text-xs text-muted mt-1">* 画像由被引、年份、开源状态、摘要、关键词与来源覆盖估算，不代表论文质量评价。</div>
           </div>
         </div>
       </div>

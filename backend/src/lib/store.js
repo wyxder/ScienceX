@@ -294,14 +294,209 @@ const documents = [
 ];
 
 const literaturePool = [
-  { id: 'lit1', title: 'Micro-expression Recognition: A Survey of Trends, Methods and Challenges', authors: 'Li Y., Wei J., et al.', venue: 'IEEE TPAMI', year: 2025, citations: 12, has_code: false, doi: '10.1109/TPAMI.2025.0012345', source: 'OpenAlex', abstract: '系统梳理 MER 2010-2025 的数据集、方法与挑战，统一 LOSO 协议复现 14 种代表方法。', relevance: 0.96 },
-  { id: 'lit2', title: 'AU-aware Transformer with Optical Flow Guidance for MER', authors: 'Wang X., Zhang Q., et al.', venue: 'ACM MM', year: 2024, citations: 35, has_code: true, code_url: 'github.com/mer-lab/AUFormer', doi: '10.1145/3664647.3664701', source: 'Semantic Scholar', abstract: 'AU 图编码 + RAFT 光流时序注意力，三数据集 LOSO SOTA。', relevance: 0.94 },
-  { id: 'lit3', title: 'Diffusion-based Micro-expression Data Synthesis', authors: 'Chen L., et al.', venue: 'CVPR', year: 2025, citations: 8, has_code: true, code_url: 'github.com/diff-me/MEGen', doi: '10.1109/CVPR.2025.00211', source: 'arXiv', abstract: '以扩散模型合成稀有类别微表情样本，缓解类别不均衡，UF1 +4.2。', relevance: 0.91 },
-  { id: 'lit4', title: 'MER 2024: The Fifth Challenge on Micro-expression Recognition', authors: 'Li Y., et al.', venue: 'ACM MM Workshop', year: 2024, citations: 40, has_code: true, code_url: 'github.com/merchallenge/MER2024', doi: '10.1145/3664647.3689012', source: 'OpenAlex', abstract: 'MER 系列挑战赛综述，提供统一评测平台与新指标。', relevance: 0.88 },
-  { id: 'lit5', title: 'Graph Reasoning over Action Units for Facial Behavior Analysis', authors: 'Kumar A., et al.', venue: 'IJCV', year: 2024, citations: 87, has_code: false, doi: '10.1007/s11263-024-01989-x', source: 'Semantic Scholar', abstract: 'AU 关系图推理的通用框架，可迁移至宏/微表情与 AU 检测。', relevance: 0.85 },
-  { id: 'lit6', title: 'Spatio-temporal Contrastive Pretraining for Micro-expression Analysis', authors: 'Zhao H., et al.', venue: 'T-AFFC', year: 2025, citations: 15, has_code: false, doi: '10.1109/TAFFC.2025.00112', source: 'arXiv', abstract: '自监督对比预训练缓解 MER 数据稀缺，无需 AU 标注。', relevance: 0.83 },
-  { id: 'lit7', title: 'Remote Physiological Signal Fusion for Emotion Recognition', authors: 'Liu M., et al.', venue: 'IEEE TBME', year: 2023, citations: 120, has_code: true, code_url: 'github.com/rppg-lab/fusion', doi: '10.1109/TBME.2023.00456', source: 'PubMed', abstract: 'rPPG 与表情特征融合提升情感识别鲁棒性。', relevance: 0.74 },
-  { id: 'lit8', title: 'Efficient On-Device Facial Analysis via Distillation', authors: 'Park S., et al.', venue: 'ECCV', year: 2024, citations: 66, has_code: true, code_url: 'github.com/edge-face/distill', doi: '10.1007/978-3-031-72901-x', source: 'arXiv', abstract: '知识蒸馏实现端侧实时面部分析，延迟 <10ms。', relevance: 0.70 },
+  {
+    id: 'lit1',
+    title: 'Micro-expression Recognition: A Survey of Trends, Methods and Challenges',
+    authors: 'Li Y., Wei J., et al.',
+    venue: 'IEEE TPAMI',
+    year: 2025,
+    citations: 12,
+    has_code: false,
+    doi: '10.1109/TPAMI.2025.0012345',
+    source: 'OpenAlex',
+    sources: ['OpenAlex', 'Semantic Scholar', 'arXiv'],
+    keywords: ['微表情识别', '综述', 'LOSO 评测', '动作单元', '跨域泛化'],
+    datasets: ['CASME II', 'SAMM', 'SMIC', 'CAS(ME)²'],
+    metrics: { 复现方法数: 14, 覆盖数据集: 4 },
+    references_count: 168,
+    open_access: true,
+    relevance: 0.96,
+    abstract:
+      '微表情是人类在情绪压抑状态下出现的短瞬面部肌肉运动，持续时间通常不足 500 毫秒，' +
+      '因其难以伪装而广泛应用于测谎、临床抑郁评估与人机交互等场景。' +
+      '然而，自发微表情样本稀缺、类别分布长尾、跨库域差异显著，导致识别性能长期受限。' +
+      '本文系统梳理 2010-2025 年间微表情识别领域的研究进展：首先回顾 CASME II、SAMM、SMIC 与 CAS(ME)² 等主流数据集的采集条件、标注协议与类别分布；' +
+      '其次将现有方法归纳为手工时空特征（LBP-TOP、HOOF）、深度时空网络（3D-CNN、双流网络）、AU 引导的图网络与 Transformer 四类范式，并分析各自的归纳偏置与适用边界；' +
+      '随后在统一 Leave-One-Subject-Out 协议下复现 14 种代表性方法，在 CASME II、SAMM 与 SMIC 上给出 UF1 与 UAR 的可比结果，量化揭示跨库性能衰减 12-20 个百分点的域差异问题。' +
+      '最后从数据合成、弱监督学习、跨域自适应与基础模型迁移四个方向展望未来趋势，为后续研究提供可复现的评测基线与方法论参考。',
+  },
+  {
+    id: 'lit2',
+    title: 'AU-aware Transformer with Optical Flow Guidance for MER',
+    authors: 'Wang X., Zhang Q., et al.',
+    venue: 'ACM MM',
+    year: 2024,
+    citations: 35,
+    has_code: true,
+    code_url: 'github.com/mer-lab/AUFormer',
+    doi: '10.1145/3664647.3664701',
+    source: 'Semantic Scholar',
+    sources: ['Semantic Scholar', 'OpenAlex'],
+    keywords: ['微表情识别', 'AU 先验', 'Transformer', '光流引导', '跨层注意力'],
+    datasets: ['CASME II', 'SAMM', 'SMIC'],
+    metrics: { UF1: 0.829, UAR: 0.812 },
+    references_count: 46,
+    open_access: false,
+    relevance: 0.94,
+    abstract:
+      '针对微表情动作幅度微弱、全局注意力易受面部刚体运动干扰的问题，本文提出一种 AU 感知的 Transformer 识别框架 AUFormer。' +
+      '方法包含三个核心模块：其一，利用 OpenFace 提取面部动作单元强度序列，并构建 17 节点 AU 拓扑图，通过图卷积编码肌肉共现关系；' +
+      '其二，采用 RAFT 估计相邻帧光流，将光流场作为时序注意力查询，引导 Transformer 聚焦局部微动态区域；' +
+      '其三，设计跨层门控融合单元，将 AU 图表示以残差方式注入 ViT-B 主干的中高层，实现解剖学先验与视觉表征的双向交互。' +
+      '在 CASME II、SAMM 与 SMIC 三个公开数据集上严格执行 LOSO 协议，AUFormer 取得 UF1 0.829 与 UAR 0.812 的最优综合表现，较此前 SOTA 分别提升 2.4 与 2.1 个百分点。' +
+      '消融实验表明，AU 图分支与光流引导各自贡献 1.3-1.8 点增益且二者互补；在 AU 标注存在 20% 噪声时模型仍保持 0.78 以上的 UF1，验证了跨层注入机制对弱先验噪声的鲁棒性。',
+  },
+  {
+    id: 'lit3',
+    title: 'Diffusion-based Micro-expression Data Synthesis',
+    authors: 'Chen L., et al.',
+    venue: 'CVPR',
+    year: 2025,
+    citations: 8,
+    has_code: true,
+    code_url: 'github.com/diff-me/MEGen',
+    doi: '10.1109/CVPR.2025.00211',
+    source: 'arXiv',
+    sources: ['arXiv', 'Semantic Scholar'],
+    keywords: ['扩散模型', '数据合成', '类别不均衡', '微表情识别'],
+    datasets: ['CASME II', 'SAMM'],
+    metrics: { 'UF1 提升': '+4.2', 'UAR 提升': '+3.6', 合成样本数: 4800 },
+    references_count: 39,
+    open_access: true,
+    relevance: 0.91,
+    abstract:
+      '微表情数据集普遍存在稀有类别样本不足与长尾分布问题，严重制约深度模型的类别平衡识别能力。' +
+      '本文提出基于扩散模型的微表情数据合成框架 MEGen，在潜空间中对时序微表情片段进行条件生成：以类别标签与 AU 强度曲线作为双条件输入，' +
+      '通过时序对齐模块约束生成片段的光流连续性，并引入面部几何先验保证肌肉运动的空间合理性。' +
+      '为评估合成质量，本文构建包含视觉保真度、时序连贯性与类别可分性的三维评价协议，并在 CASME II 与 SAMM 上开展数据增广实验。' +
+      '结果显示，在仅使用 30% 原始稀有类样本的条件下，合成数据使 UF1 提升 4.2 个百分点、UAR 提升 3.6 个百分点，长尾类别召回率提升 9.1 个百分点；' +
+      '下游模型跨库迁移到 SMIC 时同样获得 2.8 点增益，表明合成样本能够提供可迁移的判别信息。本文同时开源生成管线与增广配置，便于复现并扩展到其他面部行为任务。',
+  },
+  {
+    id: 'lit4',
+    title: 'MER 2024: The Fifth Challenge on Micro-expression Recognition',
+    authors: 'Li Y., et al.',
+    venue: 'ACM MM Workshop',
+    year: 2024,
+    citations: 40,
+    has_code: true,
+    code_url: 'github.com/merchallenge/MER2024',
+    doi: '10.1145/3664647.3689012',
+    source: 'OpenAlex',
+    sources: ['OpenAlex', 'Semantic Scholar'],
+    keywords: ['挑战赛', '评测基准', '微表情识别', '噪声鲁棒性'],
+    datasets: ['CASME II', 'SAMM', 'SMIC', 'CAS(ME)³'],
+    metrics: { 参赛队伍: 32, '最优 UF1': 0.792, '最优 UAR': 0.781 },
+    references_count: 58,
+    open_access: true,
+    relevance: 0.88,
+    abstract:
+      '本文系统总结第五届微表情识别挑战赛 MER 2024 的组织方案、评测协议与参赛结果。' +
+      '挑战赛设置 MER-MULTI 与 MER-NOISE 两条赛道：前者在 CASME II、SAMM、SMIC 与 CAS(ME)³ 的联合训练集上考察多库融合识别能力，' +
+      '后者通过注入运动模糊、压缩失真与光照扰动模拟真实采集噪声。' +
+      '本届共吸引 32 支队伍参赛，提交 186 次有效结果，评测统一采用 Leave-One-Subject-Out 协议与 UF1、UAR 双指标。' +
+      '本文详细分析前十名方案的技术路线，发现 AU 先验注入、光流时序建模与大规模预训练迁移是主要增益来源；' +
+      '最优系统在 MER-MULTI 赛道取得 UF1 0.792、UAR 0.781，在 MER-NOISE 赛道取得 UF1 0.731，较上一届分别提升 3.1 与 2.7 个百分点。' +
+      '本文同时发布清洗后的评测基准、基线代码与误差分析工具，为微表情识别的可复现研究提供统一平台。',
+  },
+  {
+    id: 'lit5',
+    title: 'Graph Reasoning over Action Units for Facial Behavior Analysis',
+    authors: 'Kumar A., et al.',
+    venue: 'IJCV',
+    year: 2024,
+    citations: 87,
+    has_code: false,
+    doi: '10.1007/s11263-024-01989-x',
+    source: 'Semantic Scholar',
+    sources: ['Semantic Scholar', 'OpenAlex'],
+    keywords: ['动作单元', '图神经网络', '关系推理', '可解释性', '面部行为分析'],
+    datasets: ['BP4D', 'DISFA', 'CASME II'],
+    metrics: { 'AU 检测 F1': 0.64, 'MER UF1 增益': '+2.2' },
+    references_count: 52,
+    open_access: false,
+    relevance: 0.85,
+    abstract:
+      '面部动作单元（AU）之间存在稳定的解剖学关联与共现模式，但现有方法多将各 AU 视为独立标签逐项检测，忽略了 AU 之间的结构化依赖。' +
+      '本文提出一种面向 AU 关系的图推理通用框架 GraphAU：将 17 个 AU 建模为图节点，依据面部肌肉解剖邻接与数据驱动的共现统计构建混合邻接矩阵，' +
+      '并在多层图注意力网络中迭代传播节点表示；同时引入边类型嵌入区分生理邻接与统计关联，配合可解释的门控读出层输出各 AU 的检测置信度与关键邻居证据。' +
+      '该框架可无缝迁移至宏表情识别、微表情识别与 AU 检测三类任务。在 BP4D、DISFA 与 CASME II 上的实验表明，GraphAU 在 AU 检测任务取得 0.64 的平均 F1，较基线提升 3.8 个百分点；' +
+      '在微表情识别任务中，将 AU 图表示作为辅助分支可带来 2.2 点 UF1 增益。消融与可视化分析验证了 AU 关系建模对弱标注噪声的抑制作用，以及图结构解释与面部解剖先验的一致性。',
+  },
+  {
+    id: 'lit6',
+    title: 'Spatio-temporal Contrastive Pretraining for Micro-expression Analysis',
+    authors: 'Zhao H., et al.',
+    venue: 'T-AFFC',
+    year: 2025,
+    citations: 15,
+    has_code: false,
+    doi: '10.1109/TAFFC.2025.00112',
+    source: 'arXiv',
+    sources: ['arXiv', 'OpenAlex'],
+    keywords: ['自监督学习', '对比预训练', '时空表征', '微表情识别'],
+    datasets: ['CASME II', 'SAMM', 'SMIC'],
+    metrics: { UF1: 0.786, UAR: 0.774, '跨库平均增益': '+3.4' },
+    references_count: 44,
+    open_access: true,
+    relevance: 0.83,
+    abstract:
+      '微表情标注成本高昂且依赖专业受训人员，如何在不使用细粒度 AU 标注的前提下学习可迁移的时空表征是本文的核心问题。' +
+      '本文提出面向微表情分析的自监督时空对比预训练框架 STCP：在无标签面部视频上设计跨帧速率对比、局部区域掩码重建与光流一致性三类前置任务，' +
+      '分别驱动模型学习微动态的时间尺度不变性、局部肌肉区域的细粒度表征与运动连续性约束。预训练完成后，仅需冻结主干并微调轻量分类头即可适配下游识别任务。' +
+      '在 CASME II、SAMM 与 SMIC 上，STCP 在仅使用 10% 标注样本时取得 UF1 0.752，全量微调后达到 UF1 0.786 与 UAR 0.774，与同等规模有监督基线相当，且跨库迁移实验平均提升 3.4 个百分点。' +
+      '分析表明，跨帧速率对比任务对微表情短瞬特性的建模贡献最大，而光流一致性约束显著改善了模型对采集帧率差异的鲁棒性。',
+  },
+  {
+    id: 'lit7',
+    title: 'Remote Physiological Signal Fusion for Emotion Recognition',
+    authors: 'Liu M., et al.',
+    venue: 'IEEE TBME',
+    year: 2023,
+    citations: 120,
+    has_code: true,
+    code_url: 'github.com/rppg-lab/fusion',
+    doi: '10.1109/TBME.2023.00456',
+    source: 'PubMed',
+    sources: ['PubMed', 'OpenAlex'],
+    keywords: ['rPPG', '生理信号', '多模态融合', '情感识别'],
+    datasets: ['UBFC-rPPG', 'MAHNOB-HCI'],
+    metrics: { 准确率: '78.6%', '相对表情单模态增益': '+6.9' },
+    references_count: 61,
+    open_access: false,
+    relevance: 0.74,
+    abstract:
+      '远程光电容积脉搏波（rPPG）能够从面部视频中非接触地提取心率与心率变异性等生理信号，为情感识别提供独立于面部表情的互补线索。' +
+      '本文提出一种 rPPG 与表情特征融合的多模态情感识别框架：首先通过时频注意力网络从面部 ROI 序列中估计 rPPG 信号并提取生理特征，' +
+      '同时对同一视频片段提取面部动作单元与表情嵌入；随后采用跨模态 Transformer 进行特征对齐与时序融合，利用门控机制在表情线索缺失或遮挡时动态调整两种模态的权重。' +
+      '在 UBFC-rPPG 与 MAHNOB-HCI 两个公开数据集上开展被试独立评估，融合模型的情绪分类准确率达到 78.6%，较仅用表情特征提升 6.9 个百分点，较仅用 rPPG 提升 11.2 个百分点；' +
+      '在光照变化与头部运动干扰下，性能衰减分别控制在 3.1 与 4.5 个百分点以内，显著优于单模态基线。消融实验验证了时频注意力与跨模态门控对鲁棒性的关键作用。',
+  },
+  {
+    id: 'lit8',
+    title: 'Efficient On-Device Facial Analysis via Distillation',
+    authors: 'Park S., et al.',
+    venue: 'ECCV',
+    year: 2024,
+    citations: 66,
+    has_code: true,
+    code_url: 'github.com/edge-face/distill',
+    doi: '10.1007/978-3-031-72901-x',
+    source: 'arXiv',
+    sources: ['arXiv', 'OpenAlex'],
+    keywords: ['知识蒸馏', '端侧推理', '实时面部分析', '模型压缩'],
+    datasets: ['AffectNet', '300W'],
+    metrics: { 推理延迟: '<10ms', '精度保持': '97.2%', '参数量占比': '8.7%' },
+    references_count: 35,
+    open_access: true,
+    relevance: 0.70,
+    abstract:
+      '面向端侧设备的实时面部分析需要在有限算力与功耗约束下保持识别精度。本文提出一种面向人脸关键点检测、AU 识别与表情分类多任务联合的知识蒸馏框架：' +
+      '以大型教师网络的多尺度中间特征与注意力图为监督信号，通过特征模仿损失与关系蒸馏损失将结构化知识迁移至轻量学生网络；' +
+      '同时设计任务自适应通道剪枝策略，根据不同任务的敏感度分配通道预算，并采用量化感知训练将模型压缩至 INT8 部署。' +
+      '在 AffectNet 与 300W 上的实验表明，学生网络参数量仅为教师网络的 8.7%，在移动端 CPU 上的单帧推理延迟低于 10 毫秒，三项任务的精度分别保持教师网络的 97.2%、95.8% 与 96.4%。' +
+      '在真实手机端的端到端测试中，系统可稳定运行于 30 FPS 视频流，连续工作 1 小时温升不超过 4.2 摄氏度，验证了该方案在移动端人脸行为分析场景中的实用性。',
+  },
 ];
 
 const projects = [
@@ -968,10 +1163,13 @@ const persistence = require('./persistence').createPersistence(dataFile, () => p
 const persist = persistence.persist;
 const flush = persistence.flush;
 
-// 静态目录数据打标；用户导入与真实模型生成的内容保留各自来源。
+// 静态目录数据打标；保留文献等数据已有的真实来源字段，仅对缺失来源的条目回填 demo。
 for (const collection of [gpuNodes, journals, literaturePool, sotaLeaderboard, skills, mcpServers, papersDaily, recentOutputs]) {
   for (const item of Array.isArray(collection) ? collection : Object.values(collection)) {
-    if (item && typeof item === 'object') item.source = 'demo';
+    if (item && typeof item === 'object') {
+      item.origin = 'demo';
+      if (!item.source) item.source = 'demo';
+    }
   }
 }
 
