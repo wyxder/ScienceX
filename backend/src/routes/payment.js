@@ -4,6 +4,7 @@
 const express = require('express');
 const store = require('../lib/store');
 const { ok, errors } = require('../lib/respond');
+const { getLogger } = require('../lib/logger');
 const { auth } = require('./account');
 const {
   getAlipayConfig,
@@ -168,8 +169,8 @@ router.post('/payment/alipay/page-pay', auth, async (req, res) => {
       payment_html: paymentFormHtml,
     }, '支付表单已生成');
   } catch (error) {
-    console.error('[Payment] 下单并生成支付表单失败:', error);
-    errors.server(res, `创建支付失败: ${error.message}`);
+    getLogger().error({ event: 'alipay_page_pay_failed', err: error }, '下单并生成支付表单失败');
+    errors.server(res, '创建支付失败，请稍后重试');
   }
 });
 
@@ -323,8 +324,8 @@ router.get('/payment/alipay/query', auth, async (req, res) => {
         source: 'local',
       }, '查询成功');
     }
-    console.error('[Payment] 交易查询失败:', error);
-    errors.server(res, `交易查询失败: ${error.message}`);
+    getLogger().error({ event: 'alipay_trade_query_failed', err: error }, '交易查询失败');
+    errors.server(res, '交易查询失败，请稍后重试');
   }
 });
 
@@ -359,8 +360,8 @@ router.post('/payment/alipay/refund', auth, async (req, res) => {
 
     ok(res, result, '退款处理成功');
   } catch (error) {
-    console.error('[Payment] 退款失败:', error);
-    errors.server(res, `退款失败: ${error.message}`);
+    getLogger().error({ event: 'alipay_refund_failed', err: error }, '退款失败');
+    errors.server(res, '退款失败，请稍后重试');
   }
 });
 
@@ -383,8 +384,8 @@ router.get('/payment/alipay/refund/query', auth, async (req, res) => {
 
     ok(res, result, '退款查询成功');
   } catch (error) {
-    console.error('[Payment] 退款查询失败:', error);
-    errors.server(res, `退款查询失败: ${error.message}`);
+    getLogger().error({ event: 'alipay_refund_query_failed', err: error }, '退款查询失败');
+    errors.server(res, '退款查询失败，请稍后重试');
   }
 });
 
@@ -413,8 +414,8 @@ router.post('/payment/alipay/close', auth, async (req, res) => {
 
     ok(res, result, '交易已关闭');
   } catch (error) {
-    console.error('[Payment] 交易关闭失败:', error);
-    errors.server(res, `交易关闭失败: ${error.message}`);
+    getLogger().error({ event: 'alipay_trade_close_failed', err: error }, '交易关闭失败');
+    errors.server(res, '交易关闭失败，请稍后重试');
   }
 });
 

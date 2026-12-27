@@ -53,6 +53,8 @@ const errors = {
   unauthorized: (res, msg = 'Token 已失效，请重新登录') => fail(res, 401, 40101, msg),
   quota: (res, msg = '配额不足，请升级套餐') => fail(res, 403, 40301, msg),
   modelTimeout: (res, msg = '模型请求超时') => fail(res, 504, 60001, msg),
+  // 统一服务端错误出口：调用方只传面向用户的通用文案，内部堆栈由日志记录，避免错误细节外泄。
+  server: (res, msg = '服务内部错误，请稍后重试') => fail(res, 500, 50001, msg),
 };
 
 module.exports = { ok, fail, errors, genRequestId, asyncHandler };

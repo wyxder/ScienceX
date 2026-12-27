@@ -5,8 +5,10 @@
  */
 const express = require('express');
 const cors = require('cors');
-const { ok } = require('./lib/respond');
-const { rateLimit } = require('./lib/rate-limit');
+const fs = require('fs');
+const path = require('path');
+const { ok, fail } = require('./lib/respond');
+const { rateLimit, closeRateLimiter } = require('./lib/rate-limit');
 const store = require('./lib/store');
 const { assertProductionConfig } = require('./lib/security');
 const { logger, getLogger, context } = require('./lib/logger');
@@ -35,6 +37,19 @@ app.use(cors({ origin(origin, callback) {
 } }));
 app.disable('x-powered-by');
 
+// 安全响应头：与 Express 解耦的轻量实现，避免为少量头部引入额外依赖。
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
 // 请求追踪（TSD §5.1：X-Request-Id 全链路透传）；B5：结构化访问日志 + ALS 链路上下文，B1：持久化失败只告警不炸进程
 app.use((req, res, next) => {
   req.requestId = `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -59,9 +74,27 @@ app.use(express.urlencoded({ extended: false, limit: '2mb' }));
 app.use('/api/v1/chat/completions', rateLimit({ scope: 'chat-completions', windowMs: 60000, max: 30 }));
 app.use('/api/v1/writing', rateLimit({ scope: 'writing', windowMs: 60000, max: 60 }));
 app.use('/api/v1/literature', rateLimit({ scope: 'literature', windowMs: 60000, max: 60 }));
+// 认证入口按 IP 独立限流，防止撞库与批量注册（登录 10 次/分钟、注册 5 次/分钟）
+app.use('/api/v1/auth/login', rateLimit({ scope: 'auth-login', windowMs: 60000, max: 10 }));
+app.use('/api/v1/auth/register', rateLimit({ scope: 'auth-register', windowMs: 60000, max: 5 }));
 
-// 健康检查
+// 健康检查：/health 保留兼容；live 只判断进程存活，ready 额外检查持久化写队列可正常落盘
 app.get(['/health', '/api/health', '/api/v1/health'], (req, res) => ok(res, { service: 'sciencex-backend', version: '1.0.0', ts: new Date().toISOString() }));
+app.get(['/health/live', '/api/health/live', '/api/v1/health/live'], (req, res) => ok(res, { status: 'live', service: 'sciencex-backend', ts: new Date().toISOString() }));
+app.get(['/health/ready', '/api/health/ready', '/api/v1/health/ready'], async (req, res) => {
+  const checks = { persistence: 'ok', ai: aiModule.config.hasKey() ? 'configured' : 'demo' };
+  try {
+    await store.flush();
+    const dataDir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(__dirname, '../.data');
+    await fs.promises.mkdir(dataDir, { recursive: true });
+    await fs.promises.access(dataDir, fs.constants.W_OK);
+  } catch (error) {
+    checks.persistence = 'failed';
+    getLogger().error({ event: 'readiness_failed', err: error }, '健康检查未通过');
+    return fail(res, 503, 50003, '服务尚未就绪');
+  }
+  return ok(res, { status: 'ready', checks, ts: new Date().toISOString() });
+});
 
 // B9：OpenAPI 文档由共享 zod 契约与路由注册信息生成，与运行时校验同源（GET /api/v1/openapi.json）
 app.get('/api/v1/openapi.json', (req, res) => res.json(buildOpenApiDocument()));
@@ -123,10 +156,35 @@ app.use((err, req, res, next) => {
   res.status(status).json({ code, message, data: {}, request_id: req.requestId, timestamp: new Date().toISOString() });
 });
 
-const fs = require('fs');
-const path = require('path');
-
 const DEFAULT_PORT = parseInt(process.env.PORT || '8787', 10);
+
+// 优雅停机：先停止接收新请求，再等待持久化队列落盘与共享限流连接释放；10s 后强制退出兜底
+function registerGracefulShutdown(server) {
+  let shuttingDown = false;
+  const shutdown = (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info({ event: 'server_shutdown', signal }, '收到停机信号，开始优雅停机');
+    const forceExit = setTimeout(() => {
+      logger.error({ event: 'server_shutdown_timeout', signal }, '优雅停机超时，强制退出');
+      process.exit(1);
+    }, 10000);
+    forceExit.unref();
+    server.close(async () => {
+      try {
+        await store.flush();
+        await closeRateLimiter();
+        logger.info({ event: 'server_shutdown_complete', signal }, '优雅停机完成');
+        process.exit(0);
+      } catch (error) {
+        logger.error({ event: 'server_shutdown_failed', signal, err: error }, '优雅停机失败');
+        process.exit(1);
+      }
+    });
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
+}
 
 function startServer(port, maxAttempts = 20) {
   assertProductionConfig();
@@ -139,6 +197,7 @@ function startServer(port, maxAttempts = 20) {
       logger.warn({ event: 'port_file_write_failed', err: e }, `记录端口文件失败: ${e.message}`);
     }
   });
+  registerGracefulShutdown(server);
 
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE' && maxAttempts > 0) {

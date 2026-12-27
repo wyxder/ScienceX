@@ -17,7 +17,11 @@ function continueAuthenticated(req, res, next) {
     scope, max: scope === 'chat' ? 30 : ['writing', 'literature'].includes(scope) ? 60 : 120,
   }));
   authenticatedLimits.get(scope)(req, res, () => {
-    require('../ai/usage').context.run({ userId: req.user.id, scene: req.path.split('/').filter(Boolean)[0] || 'chat' }, next);
+    require('../ai/usage').context.run({
+      userId: req.user.id,
+      scene: req.path.split('/').filter(Boolean)[0] || 'chat',
+      traceId: req.requestId || null,
+    }, next);
   });
 }
 

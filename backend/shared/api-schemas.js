@@ -29,11 +29,14 @@ function query(path, schema) { contracts['get ' + path] = { query: schema }; }
 body('post', '/auth/login', obj({ email, password: loginPassword }));
 body('post', '/auth/register', obj({ email, password: registerPassword, name: scholarName }));
 body('post', '/auth/refresh', obj({ refresh_token: z.string().min(1).max(4096) }));
+body('post', '/auth/logout', obj({}));
 body('put', '/user/profile', obj({ name: short.optional(), title: text.optional(), avatar: z.string().max(500000).optional(), research_tags: tags.optional(), lang: z.enum(['zh', 'en']).optional() }));
 body('post', '/models', obj({ name: short.optional(), base_url: z.string().url().max(2048), model_name: short, provider: z.enum(['openai', 'deepseek', 'custom', 'anthropic', 'gemini', 'ollama', 'huaweicloud']).optional(), api_key: z.string().max(4096).optional(), priority: z.number().int().min(1).max(100).optional() }));
+body('post', '/models/:id/test', obj({}));
 body('post', '/orders', obj({ plan_id: z.enum(['free', 'pro', 'team']) }));
 body('post', '/pay/callback', obj({ order_no: short }));
 body('post', '/account/2fa', obj({ enabled: z.boolean() }));
+body('post', '/account/export', obj({}));
 body('delete', '/account', obj({ confirm: z.literal('DELETE') }));
 query('/usage', obj({ range: z.coerce.number().int().min(1).max(365).optional() }));
 
@@ -42,6 +45,7 @@ body('post', '/conversations', obj({ ...fields, title: short.optional() }));
 body('patch', '/conversations/:id', obj({ title: short }));
 query('/conversations', obj({ keyword: text.optional(), page: z.coerce.number().int().min(1).optional(), page_size: z.coerce.number().int().min(1).max(100).optional() }));
 query('/dashboard/summary', obj({ project_id: id.optional() }));
+body('post', '/mcp/:id/connect', obj({}));
 body('post', '/mcp/:id/call', obj({ name: z.literal('search_papers').optional(), arguments: obj({ query: z.string().trim().min(1).max(500), limit: z.number().int().min(1).max(20).optional() }) }));
 query('/mcp/recommend', obj({ intent: text.optional() }));
 body('post', '/skills/:id/invoke', obj({ input: text.optional(), prompt: text.optional(), query: text.optional(), model: short.optional() }));
@@ -82,6 +86,7 @@ body('post', '/charts/generate', obj({
   prompt: text.optional(), data: z.array(z.record(z.union([z.string(), z.number(), z.array(z.number())]))).max(10000).nullish(),
   style: short.optional(), template_id: optionalId, project_id: id.optional()
 }).refine((v) => v.prompt || v.data || v.template_id, '请提供提示词、数据或模板'));
+body('post', '/charts/:id/analyze', obj({}));
 body('post', '/writing/polish', obj({ text: requiredText, style: short.optional(), target: text.optional() }));
 body('post', '/writing/translate', obj({ text: requiredText, direction }));
 body('post', '/writing/plagiarism', obj({ text: requiredText }));
@@ -95,6 +100,7 @@ body('patch', '/submission-tracks/:id', obj({ status: z.enum(['watching', 'open'
 body('post', '/deck/generate', obj({ source: text.optional(), template: short.optional() }));
 body('post', '/advice/extract', obj({ text: text.optional(), audio: z.boolean().optional() }).refine((v) => v.text || v.audio, '请提供会议记录文本或音频'));
 body('patch', '/advice/:id', obj({ status: z.enum(['todo', 'doing', 'done']).optional(), todo: text.optional(), content: text.optional() }));
+body('post', '/review/manuscripts', obj({ document_id: id, title: short.optional() }));
 body('post', '/review/council', obj({ manuscript_id: id, roles: z.array(z.enum(['theory', 'method', 'experiment', 'writing', 'ethics'])).min(1).max(5).optional() }));
 body('post', '/projects', obj({ name: short, type: short.optional(), description: text.optional() }));
 body('post', '/teams/:id/members', obj({ email, role: z.enum(['member', 'admin']).optional() }));

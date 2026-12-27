@@ -696,7 +696,9 @@ function stripHeaderLines(text, headerLines = []) {
     }
     return true;
   });
-  return out.join('\n');
+  const stripped = out.join('\n');
+  // 极短文档只有标题行时，不要把唯一正文一并删空
+  return stripped.trim() ? stripped : text;
 }
 
 /**
@@ -725,6 +727,7 @@ async function parseDocument({ buffer, fileName, mime = '' }, opts = {}) {
   try {
     if (ext === 'pdf') {
       const r = await extractPdf(buffer);
+      if (r.pages?.length) pageMap = r.pages;
       if (r.engine === 'none' || !r.text.trim()) {
         meta.degraded = true;
         meta.degradedReason = r.engine === 'none' ? 'pdf-text-layer-unavailable' : 'pdf-empty-text-layer';
@@ -732,7 +735,6 @@ async function parseDocument({ buffer, fileName, mime = '' }, opts = {}) {
         rawText = '';
       } else {
         meta.engine = r.engine;
-        pageMap = r.pages;
         const header = detectPdfHeader(r.pages, r.title || baseName);
         title = header.title;
         authors = header.authors;
@@ -818,6 +820,9 @@ async function parseDocument({ buffer, fileName, mime = '' }, opts = {}) {
   if (!sections.length) {
     meta.degraded = true;
     meta.degradedReason = meta.degradedReason || 'no-text-layer';
+    // 标记占位正文：知识解析与问答不得把说明性占位当成论文内容
+    meta.originalEngine = meta.engine;
+    meta.engine = 'placeholder';
     const reasonText = {
       'pdf-text-layer-unavailable': '该 PDF 未检测到可用文本层（可能为扫描件），已启用版面占位视图。',
       'pdf-empty-text-layer': '该 PDF 文本层为空（可能为扫描件或纯图片版式），已启用版面占位视图。',
@@ -888,5 +893,8 @@ module.exports = {
   FileTooLargeError,
   extOf,
   // 供单元测试使用的内部工具
-  _internal: { splitParagraphs, blocksToSections, extractMarkdown, extractFigures, extractDocx, readZipEntries, stripInlineMarkdown },
+  _internal: {
+    splitParagraphs, blocksToSections, extractMarkdown, extractFigures, extractDocx,
+    readZipEntries, stripInlineMarkdown, extractPdfWithPdfjs, pdfjsItemsToText,
+  },
 };

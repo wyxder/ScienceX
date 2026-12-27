@@ -63,6 +63,70 @@ function sseStream(res, { onDelta, onEvent, totalDelay = 1600, chunkCount = 40, 
   return { send };
 }
 
+/**
+ * 真实模型逐 Token 流式输出（OpenAI 兼容 SSE）。
+ * 与 streamText 的本地模拟不同，这里直接消费上游流并转换成 ScienceX 事件协议。
+ */
+async function streamGatewayResponse(res, messages, {
+  model,
+  userId,
+  signal,
+  beforeStream,
+  temperature = 0.3,
+  maxTokens = 3200,
+} = {}) {
+  const gateway = require('./model-gateway');
+  const client = await gateway.createClient(model, userId);
+  if (!client) {
+    const error = new Error('当前模型未配置密钥，无法生成真实回答');
+    error.code = 'MODEL_NOT_CONFIGURED';
+    error.publicMessage = '当前模型未配置密钥，无法生成真实回答';
+    throw error;
+  }
+
+  sseStream(res);
+  const messageId = store.id('msg');
+  let sequence = 0;
+  const sendWithId = (event, data) => {
+    sequence += 1;
+    if (!res.writableEnded) res.write(`id: ${sequence}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  sendWithId('start', { message_id: messageId, model: client.config.model, fallback: false, mode: 'live' });
+  if (beforeStream) beforeStream(sendWithId);
+
+  try {
+    const result = await client.streamChatCompletion(messages, {
+      onThought: (text, full) => sendWithId('thought', { text, full }),
+      onDelta: (text) => sendWithId('delta', { text }),
+    }, { model: client.config.model, temperature, max_tokens: maxTokens, signal });
+    const usage = result.usage || {};
+    const tokens = Number.isFinite(usage.total_tokens)
+      ? usage.total_tokens
+      : Number.isFinite(usage.prompt_tokens) && Number.isFinite(usage.completion_tokens)
+        ? usage.prompt_tokens + usage.completion_tokens
+        : null;
+    sendWithId('done', {
+      message_id: messageId,
+      model: result.model || client.config.model,
+      tokens,
+      usage_status: tokens === null ? 'unreported' : 'reported',
+      fallback: false,
+      mode: 'live',
+    });
+    res.end();
+    return result;
+  } catch (error) {
+    sendWithId('error', {
+      code: error.code || 'MODEL_STREAM_FAILED',
+      message: error.publicMessage || error.message || '模型生成失败',
+      retryable: error.retryable !== false,
+      degraded: true,
+    });
+    res.end();
+    return null;
+  }
+}
+
 /** 模拟逐字流式输出一段 Markdown 文本 */
 async function streamText(res, text, { onDone, beforeStream, model = 'sim-model', fallback = model === 'sim-model', retrieval, usage } = {}) {
   sseStream(res);
@@ -157,4 +221,4 @@ function publishTaskEvent(task, event) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-module.exports = { generateReply, generateResponse, streamText, createTask, publishTaskEvent, sseStream, sleep, chartPromptTemplates };
+module.exports = { generateReply, generateResponse, streamText, streamGatewayResponse, createTask, publishTaskEvent, sseStream, sleep, chartPromptTemplates };

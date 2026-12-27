@@ -3,6 +3,15 @@ const { requestFor } = require('./providers');
 const { AIError, withRetry, withCircuit, circuitKey, fetchBody } = require('./resilience');
 const { recordUsage } = require('./usage');
 
+// 失败调用也落一条用量记录（tokens=0、success=false），便于账户看板与排障区分"未调用"和"调用失败"
+async function recordFailureUsage(error, model, options) {
+  if (!error || error.__usageRecorded) return;
+  error.__usageRecorded = true;
+  try {
+    await recordUsage({ model: model || 'unknown', usage: {} }, { ...options, success: false });
+  } catch { /* 记账失败不得覆盖原始异常 */ }
+}
+
 class DeepSeekClient {
   constructor(cfg = config) { this.config = cfg; }
   async request(messages, options, consume) {
@@ -13,15 +22,20 @@ class DeepSeekClient {
     }, (response) => consume(response, request), options.timeoutMs || this.config.timeoutMs || 30000), { signal: options.signal, retries: options.retries }));
   }
   async chatCompletion(messages, options = {}) {
-    const result = await this.request(messages, options, async (response, request) => {
-      const result = request.parse(await response.json());
-      // 推理型模型（如 Kimi K2.5）在短输出预算下可能只返回 reasoning_content；降级采用思维链而非直接报错
-      if ((!result.text || !String(result.text).trim()) && result.reasoning && result.reasoning.trim()) result.text = result.reasoning.trim();
-      if (typeof result.text !== 'string' || !result.text.trim()) throw new AIError('模型返回了空内容', 'INVALID_RESPONSE');
+    try {
+      const result = await this.request(messages, options, async (response, request) => {
+        const result = request.parse(await response.json());
+        // 推理型模型（如 Kimi K2.5）在短输出预算下可能只返回 reasoning_content；降级采用思维链而非直接报错
+        if ((!result.text || !String(result.text).trim()) && result.reasoning && result.reasoning.trim()) result.text = result.reasoning.trim();
+        if (typeof result.text !== 'string' || !result.text.trim()) throw new AIError('模型返回了空内容', 'INVALID_RESPONSE');
+        return result;
+      });
+      await recordUsage(result, options);
       return result;
-    });
-    await recordUsage(result, options);
-    return result;
+    } catch (error) {
+      await recordFailureUsage(error, options.model || this.config.model, options);
+      throw error;
+    }
   }
   async streamChatCompletion(messages, callbacks = {}, options = {}) {
     let emitted = false;
@@ -68,6 +82,7 @@ class DeepSeekClient {
       return result;
     } catch (error) {
       error.sentDelta = emitted;
+      await recordFailureUsage(error, options.model || this.config.model, options);
       callbacks.onError?.(error);
       throw error;
     }

@@ -9,6 +9,9 @@ const parser = require('../lib/parser');
 const upload = require('../lib/upload');
 const rag = require('../ai/rag');
 const prompts = require('../ai/prompts');
+const documentAnalysis = require('../ai/documentAnalysis');
+const gateway = require('../lib/model-gateway');
+const { buildPolicyPrompt } = require('../rsi/policy-prompt');
 
 const router = require('../lib/router').createRouter();
 
@@ -109,8 +112,9 @@ router.post('/documents/upload', auth, asyncHandler(async (req, res) => {
     created_at: store.now(),
     structured: { sections: parsed.sections, figures: parsed.figures || [] },
     parse_meta: parsed.meta || {},
-    mindmap: buildDefaultMindmap({ title: parsed.title || baseName }),
-    seven_summary: buildDefaultSeven({ title: parsed.title || baseName }),
+    mindmap: null,
+    seven_summary: null,
+    analysis_meta: null,
     citation_graph: null,
   };
   store.documents.unshift(doc);
@@ -199,34 +203,34 @@ router.post('/documents/:id/translate', auth, async (req, res) => {
 });
 
 /* ---------- 结构化分析：思维导图 + 七段式（异步任务） REQ-READ-02 ---------- */
-router.post('/documents/:id/analyze', auth, (req, res) => {
+router.post('/documents/:id/analyze', auth, asyncHandler(async (req, res) => {
   const doc = store.documents.find((d) => d.id === req.params.id && canAccess(d, req.user.id));
   if (!doc) return errors.notFound(res, '文档不存在');
-  const { mode = 'all' } = req.body || {};
-  const task = ai.createTask('analyze', ['全文语义切分', '生成思维导图', '撰写七段式总结', 'Schema 校验'], () => {
-    if (mode === 'mindmap' || mode === 'all') doc.mindmap = doc.mindmap || buildDefaultMindmap(doc);
-    if (mode === 'seven' || mode === 'all') doc.seven_summary = doc.seven_summary || buildDefaultSeven(doc);
-    return { mindmap: doc.mindmap, seven_summary: doc.seven_summary };
+  const { mode = 'all', model } = req.body || {};
+  if (model && !gateway.resolveModel(model, req.user.id)) return errors.param(res, '模型不存在或无权访问');
+  const task = ai.createTask('analyze', ['全文语义切分', '生成思维导图', '撰写七段式总结', 'Schema 校验'], async () => {
+    const insights = await documentAnalysis.generateDocumentInsights(doc, {
+      userId: req.user.id,
+      model: model || documentAnalysis.DEFAULT_MODEL,
+    });
+    if (mode === 'mindmap' || mode === 'all') doc.mindmap = insights.mindmap;
+    if (mode === 'seven' || mode === 'all') doc.seven_summary = insights.seven_summary;
+    doc.analysis_meta = {
+      source: insights.source,
+      model: insights.model,
+      warning: insights.warning,
+      generated_at: store.now(),
+    };
+    await store.persist();
+    return {
+      mindmap: doc.mindmap,
+      seven_summary: doc.seven_summary,
+      source: insights.source,
+      warning: insights.warning,
+    };
   }, req.user.id);
   ok(res, { task_id: task.id }, '结构化分析任务已提交');
-});
-
-function buildDefaultMindmap(doc) {
-  return {
-    title: doc.title.slice(0, 40),
-    children: [
-      { title: '研究背景', children: [{ title: '领域现状' }, { title: '核心挑战' }] },
-      { title: '方法', children: [{ title: '整体框架' }, { title: '关键模块' }] },
-      { title: '实验', children: [{ title: '数据集' }, { title: '评价指标' }, { title: '对比结果' }] },
-      { title: '结论与启发', children: [{ title: '主要结论' }, { title: '可借鉴点' }] },
-    ],
-  };
-}
-function buildDefaultSeven(doc) {
-  return ['背景', '问题', '方法', '实验', '结论', '优点', '局限与启发'].map((key) => ({
-    key, text: `（针对《${doc.title.slice(0, 30)}》的${key}分析，演示环境生成结构化摘要。）`,
-  }));
-}
+}));
 
 /* ---------- 引用图谱 REQ-READ-02 ---------- */
 router.get('/documents/:id/citation-graph', auth, (req, res) => {
@@ -236,9 +240,9 @@ router.get('/documents/:id/citation-graph', auth, (req, res) => {
 });
 
 /**
- * 拼接当前文档可读正文，作为检索未命中时的全文上下文兜底
+ * 拼接当前文档可读正文，作为论文 Agent 的全文上下文
  */
-function buildDocumentFulltext(doc, maxChars = 12000) {
+function buildDocumentFulltext(doc, maxChars = 30000) {
   const sections = doc.structured?.sections || [];
   const parts = sections
     .map((section) => {
@@ -253,12 +257,15 @@ function buildDocumentFulltext(doc, maxChars = 12000) {
   return text.slice(0, maxChars);
 }
 
-/* ---------- 论文问答（SSE + 引用溯源） REQ-READ-03 ---------- */
+/* ---------- 论文问答（真实模型流式 + 全文上下文 + 引用溯源） REQ-READ-03 ---------- */
 router.post('/documents/:id/chat', auth, asyncHandler(async (req, res) => {
   const doc = store.documents.find((d) => d.id === req.params.id && canAccess(d, req.user.id));
   if (!doc) return errors.notFound(res, '文档不存在');
-  const { messages, model } = req.body || {};
-  if (messages && (!Array.isArray(messages) || messages.some((m) => typeof m.content !== 'string' || !['user', 'assistant'].includes(m.role)))) return errors.param(res, 'messages 格式无效');
+  const { messages, model = documentAnalysis.DEFAULT_MODEL } = req.body || {};
+  if (messages && (!Array.isArray(messages) || messages.some((m) => typeof m.content !== 'string' || !['user', 'assistant'].includes(m.role)))) {
+    return errors.param(res, 'messages 格式无效');
+  }
+  if (!gateway.resolveModel(model, req.user.id)) return errors.param(res, '模型不存在或无权访问');
   const questionMessages = messages?.length ? messages : [{ role: 'user', content: '这篇论文的核心贡献是什么？' }];
   const query = [...questionMessages].reverse().find((m) => m.role === 'user')?.content || '';
   const abort = new AbortController();
@@ -268,27 +275,55 @@ router.post('/documents/:id/chat', auth, asyncHandler(async (req, res) => {
     const chunks = rag.chunksFromDocument(doc);
     const old = new Map((doc.rag_chunks || []).map((c) => [c.id, c]));
     for (const c of chunks) if (old.get(c.id)?.text === c.text) Object.assign(c, old.get(c.id));
-    const retrieval = chunks.length ? await rag.retrieve(chunks, query, { topK: 5, userId: req.user.id, model, signal: abort.signal }) : { items: [], mode: 'unavailable', degraded: true };
+    const retrieval = chunks.length
+      ? await rag.retrieve(chunks, query, { topK: 6, userId: req.user.id, model, signal: abort.signal })
+      : { items: [], mode: 'unavailable', degraded: true, reranked: false };
 
-    // 检索未命中时不再直接拒绝，改用当前文档的全文上下文回答
-    const fulltext = retrieval.items.length ? '' : buildDocumentFulltext(doc);
-    const promptMessages = retrieval.items.length
-      ? prompts.render('document', { title: doc.title, items: retrieval.items, messages: questionMessages })
-      : fulltext
-        ? prompts.render('documentFulltext', { title: doc.title, text: fulltext, messages: questionMessages })
-        : null;
-    const retrievalMode = retrieval.items.length ? retrieval.mode : (fulltext ? 'fulltext-fallback' : 'unavailable');
-    const retrievalDegraded = retrievalMode !== 'vector';
+    // 无 Embedding / 检索未命中时直接使用完整解析正文，避免“检索降级”影响回答质量
+    const fulltext = buildDocumentFulltext(doc, 30000);
+    if (!fulltext.trim()) {
+      await ai.streamText(
+        res,
+        '当前文档没有可读取的正文（可能是扫描件或解析失败），暂时无法基于原文回答。'
+          + '请切换到左侧「原文档」确认内容，或在导入时选择可解析的文本版 PDF / DOCX。',
+        { model: 'unavailable', fallback: true }
+      );
+      return;
+    }
+    const useFulltext = !retrieval.items.length || retrieval.mode !== 'vector' || fulltext.length <= 24000;
+    const basePromptMessages = useFulltext
+      ? prompts.render('documentFulltext', { title: doc.title, text: fulltext, messages: questionMessages })
+      : prompts.render('document', { title: doc.title, items: retrieval.items, messages: questionMessages });
+    // RSI 已发布的文献问答策略（如引用约束）在请求时注入，发布后下一轮问答即生效
+    const policyPrompt = buildPolicyPrompt(req.user.id, 'document');
+    const promptMessages = policyPrompt
+      ? basePromptMessages.map((message, index) => (index === 0 && message.role === 'system'
+        ? { ...message, content: `${message.content}\n\n${policyPrompt}` }
+        : message))
+      : basePromptMessages;
+    const retrievalMode = useFulltext ? 'fulltext' : retrieval.mode;
+    const retrievalDegraded = useFulltext ? false : retrieval.degraded;
 
     doc.rag_chunks = chunks;
     await store.persist();
-    const result = promptMessages
-      ? await ai.generateResponse(promptMessages, { scene: 'document', model, userId: req.user.id, signal: abort.signal })
-      : { text: '当前文档还没有可读取的正文（可能是扫描件或解析未完成），请在左侧切换到「原文档」确认内容，或上传可解析的文本版 PDF/DOCX。', model: 'unavailable', fallback: true };
-    await ai.streamText(res, result.text, {
-      model: result.model, usage: result.usage, fallback: !!result.fallback, retrieval: { mode: retrievalMode, degraded: retrievalDegraded, reranked: retrieval.reranked },
-      beforeStream: (send) => retrieval.items.forEach((c) => send('reference', { doc_id: doc.id, chunk_id: c.id, page: c.page, section: c.section, page_verified: c.page_verified, title: doc.title, text: c.text, score: c.score })),
-    });
+    try {
+      await ai.streamGatewayResponse(res, promptMessages, {
+        model,
+        userId: req.user.id,
+        signal: abort.signal,
+        temperature: 0.2,
+        maxTokens: 2600,
+        beforeStream: (send) => retrieval.items.forEach((c) => send('reference', {
+          doc_id: doc.id, chunk_id: c.id, page: c.page, section: c.section,
+          page_verified: c.page_verified, title: doc.title, text: c.text, score: c.score,
+        })),
+      });
+    } catch (error) {
+      if (!res.headersSent) {
+        return errors.modelTimeout(res, error.publicMessage || error.message || '模型请求失败，请稍后重试');
+      }
+      throw error;
+    }
   } finally { res.removeListener('close', close); }
 }));
 

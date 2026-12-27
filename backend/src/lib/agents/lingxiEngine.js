@@ -15,6 +15,7 @@ const gateway = require('../model-gateway');
 const { errorPayload } = require('../../ai/resilience');
 const store = require('../store');
 const aiModule = require('../../ai');
+const { buildPolicyPrompt } = require('../../rsi/policy-prompt');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -231,10 +232,14 @@ async function executeAgentStream(res, {
 
   const messageId = store.id('msg');
 
+  // RSI 回流：已发布的全局策略与用户个性化补丁随本轮对话注入，发布/回滚立即作用于线上
+  const policyPrompt = buildPolicyPrompt(userId, 'workbench');
+
   // 执行上下文：真实用量累计 + 注入记忆 + 近期对话历史
   const ctx = {
     acc: { client: selectedClient, fallback: false, content: '', usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } },
-    memoryPrompt: memoryCtx.injectedPrompt,
+    policyPrompt,
+    memoryPrompt: [policyPrompt, memoryCtx.injectedPrompt].filter(Boolean).join('\n\n'),
     skills,
     history: (messages || []).slice(0, messages.lastIndexOf(lastUserMsg))
       .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content)
@@ -623,7 +628,7 @@ ${generatedSQL}
 | 4 | GraphAU (CVPR 24) | ResNet-18 | 0.6720 ± 0.0055 | 0.6680 | 3 |
 | 5 | up9 Baseline | ViT-B/16 | 0.6464 ± 0.0052 | 0.6414 | 3 |
 
-数据表明，注入跨层交互与光流增益后，你的模型已成功跃居榜首。`;
+以上为内置演示样例数据，未连接真实实验数据库；请以实际跑分台账为准。`;
 
   return { generatedSQL, sqlData, text };
 }
@@ -664,7 +669,7 @@ async function runText2SQLMode(send, query, model, ctx) {
   send('tool_call', { tool: 'text2sql_engine', sql: generatedSQL });
   await sleep(350);
 
-  send('tool_result', { tool: 'text2sql_engine', sql: generatedSQL, rows: fallback.sqlData });
+  send('tool_result', { tool: 'text2sql_engine', sql: generatedSQL, rows: fallback.sqlData, source: 'demo', degraded: true });
 
   // 2. 输出 SQL + 模型解读
   if (sqlResult) {

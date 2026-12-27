@@ -14,7 +14,11 @@ async function recordUsage(result, options = {}) {
   const prompt_tokens = tokens(usage.prompt_tokens), completion_tokens = tokens(usage.completion_tokens);
   store.usageRecords.unshift({
     id: store.id('usage'), owner_id: owner, date: store.now().slice(0, 10), created_at: store.now(),
-    scene: options.scene || context.getStore()?.scene || 'chat', model: result.model,
+    scene: options.scene || context.getStore()?.scene || 'chat',
+    stage: options.stage || null,
+    trace_id: options.traceId || context.getStore()?.traceId || null,
+    success: options.success !== false,
+    model: result.model,
     prompt_tokens, completion_tokens, calls: 1, source: 'live', usage_status: measured ? 'reported' : 'unreported',
     cost: priced ? (prompt_tokens * price.input + completion_tokens * price.output) / 1e6 : null,
     currency: 'CNY', cost_status: priced ? 'estimated' : 'unknown',

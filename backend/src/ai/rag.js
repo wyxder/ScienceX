@@ -7,16 +7,60 @@ function embeddingConfig() {
   const model = process.env.EMBEDDING_MODEL || 'text-embedding-3-small';
   return { baseUrl, model, apiKey: process.env.EMBEDDING_API_KEY || '', fingerprint: hash(`${baseUrl}:${model}`) };
 }
+const CHUNK_TARGET_CHARS = 800;
+const CHUNK_OVERLAP_CHARS = 120;
+
+/** 按中英文句末标点切分，保留句子起止偏移，避免在语义中间截断。 */
+function splitSentences(text) {
+  const sentences = [];
+  const pattern = /[^。！？!?；;\n]+[。！？!?；;]?/g;
+  let match;
+  while ((match = pattern.exec(text))) {
+    if (match[0].trim()) sentences.push({ start: match.index, end: match.index + match[0].length });
+  }
+  return sentences;
+}
+
+/** 句子级贪心合并，相邻块保留重叠，并携带字符区间与 token 估算供引用溯源使用。 */
+function chunkParagraph(text, target = CHUNK_TARGET_CHARS, overlap = CHUNK_OVERLAP_CHARS) {
+  const sentences = splitSentences(text);
+  if (!sentences.length) return [];
+  const chunks = [];
+  let index = 0;
+  while (index < sentences.length) {
+    const start = sentences[index].start;
+    let end = sentences[index].end;
+    let cursor = index + 1;
+    while (cursor < sentences.length && end - start < target) {
+      end = sentences[cursor].end;
+      cursor += 1;
+    }
+    const value = text.slice(start, end).trim();
+    if (value) {
+      chunks.push({ text: value, char_start: start, char_end: end, token_count: Math.ceil((end - start) / 2) });
+    }
+    if (cursor >= sentences.length) break;
+    const nextStart = Math.max(start + 1, end - overlap);
+    let nextIndex = cursor;
+    while (nextIndex > index + 1 && sentences[nextIndex - 1].start >= nextStart) nextIndex -= 1;
+    index = Math.max(nextIndex, index + 1);
+  }
+  return chunks;
+}
+
 function chunksFromDocument(doc) {
   // 仅占位解析（完全无正文）才判定不可检索；charCount=0 但仍有可读段落的降级文档保留切片
   if (doc.parse_meta?.engine === 'placeholder') return [];
   return (doc.structured?.sections || []).flatMap((section) => (section.paragraphs || []).flatMap((paragraph, pi) => {
     const text = typeof paragraph === 'string' ? paragraph : paragraph.text || '';
-    const chunks = [];
-    for (let start = 0; start < text.length; start += 1000) {
-      chunks.push({ id: `${doc.id}_${section.id}_${pi + 1}_${start}`, doc_id: doc.id, title: doc.title, section: section.title, section_id: section.id, page: section.paragraph_pages?.[pi] || (section.page_verified ? section.page : null), page_verified: !!(section.paragraph_pages?.[pi] || section.page_verified), text: text.slice(start, start + 1200) });
-    }
-    return chunks;
+    const page = section.paragraph_pages?.[pi] || (section.page_verified ? section.page : null);
+    const pageVerified = !!(section.paragraph_pages?.[pi] || section.page_verified);
+    return chunkParagraph(text).map((chunk) => ({
+      id: `${doc.id}_${section.id}_${pi + 1}_${chunk.char_start}`,
+      doc_id: doc.id, title: doc.title, section: section.title, section_id: section.id,
+      page, page_verified: pageVerified,
+      text: chunk.text, char_start: chunk.char_start, char_end: chunk.char_end, token_count: chunk.token_count,
+    }));
   }));
 }
 async function embed(texts, options = {}) {
@@ -81,4 +125,4 @@ async function retrieve(chunks, query, { topK = 3, userId, model, signal } = {})
   }
   return { items: items.slice(0, topK).map(({ embedding, embedding_model, content_hash, ...c }) => c), mode, degraded: mode !== 'vector', reranked, warning };
 }
-module.exports = { chunksFromDocument, embed, indexChunks, retrieve, cosine, lexical };
+module.exports = { chunksFromDocument, chunkParagraph, splitSentences, embed, indexChunks, retrieve, cosine, lexical };
