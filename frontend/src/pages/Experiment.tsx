@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import Icon from '../components/Icon';
 import { GaugeRow } from '../components/charts';
-import { Modal, Tag, Tabs, useToast } from '../components/ui';
+import { ErrorState, LoadingBlock, Modal, Tag, Tabs, useToast } from '../components/ui';
 import { useIsMobile } from '../hooks/useIsMobile';
 
 type Tab = 'board' | 'gpu' | 'plan' | 'sota';
@@ -22,24 +22,35 @@ export default function Experiment() {
   const [sotaDs, setSotaDs] = useState(0);
   const [runModal, setRunModal] = useState(false);
   const [runForm, setRunForm] = useState({ name: 'up12-cross-attn-s7', lr: '3e-4', batch: '32', epochs: '80', seed: '7' });
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     (async () => {
-      const r = await api<{ items: any[] }>('/experiments');
-      setExps(r.items);
-      if (r.items.length) setExpId(r.items[0].id);
-      const g = await api<{ nodes: any[] }>('/gpu/nodes');
-      setGpu(g.nodes);
-      setSota(await api('/sota'));
+      setLoadError('');
+      try {
+        const r = await api<{ items: any[] }>('/experiments');
+        setExps(r.items);
+        if (r.items.length) setExpId(r.items[0].id);
+        const g = await api<{ nodes: any[] }>('/gpu/nodes');
+        setGpu(g.nodes);
+        setSota(await api('/sota'));
+      } catch (err: any) {
+        setLoadError(err?.message || '实验数据加载失败，请检查后端服务');
+      }
     })();
-  }, []);
+  }, [reloadKey]);
 
   /* GPU 自动刷新 */
   useEffect(() => {
     if (tab !== 'gpu') return;
     const t = setInterval(async () => {
-      const g = await api<{ nodes: any[] }>('/gpu/nodes');
-      setGpu(g.nodes);
+      try {
+        const g = await api<{ nodes: any[] }>('/gpu/nodes');
+        setGpu(g.nodes);
+      } catch {
+        /* 轮询失败保留上一帧数据，等待下次刷新 */
+      }
     }, 3000);
     return () => clearInterval(t);
   }, [tab]);
@@ -75,6 +86,9 @@ export default function Experiment() {
         { key: 'plan', label: <><Icon name="spark" size={14} />方案生成</> },
         { key: 'sota', label: <><Icon name="award" size={14} />SOTA 对标</> },
       ]} />
+
+      {loadError && <ErrorState title="实验数据加载失败" message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />}
+      {!loadError && !exps && <LoadingBlock text="正在加载实验数据..." />}
 
       {/* ===== 参数看板 ===== */}
       {tab === 'board' && exps && (
@@ -256,7 +270,16 @@ export default function Experiment() {
                     <td className="num">{e.year}</td>
                     <td className="num fw-bold" style={{ color: 'var(--brand-strong)', fontSize: 13.5 }}>{e.uf1.toFixed(3)}</td>
                     <td className="num">{e.uar.toFixed(3)}</td>
-                    <td>{e.has_code ? <a href="#" onClick={(ev) => ev.preventDefault()}><Icon name="branch" size={13} /></a> : <span className="text-muted">—</span>}</td>
+                    <td>{e.has_code && e.code_url ? (
+                      <a
+                        href={/^https?:\/\//.test(e.code_url) ? e.code_url : `https://${e.code_url}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="打开代码仓库"
+                      >
+                        <Icon name="branch" size={13} />
+                      </a>
+                    ) : <span className="text-muted">—</span>}</td>
                   </tr>
                 ))}
               </tbody>

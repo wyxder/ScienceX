@@ -164,12 +164,20 @@ export interface RequestOptions {
   signal?: AbortSignal;
   headers?: Record<string, string>;
   isRetry?: boolean;
+  /** 单次请求超时（毫秒），默认 30s；传 0 表示不启用超时 */
+  timeoutMs?: number;
+  /** 失败重试次数；GET 默认 1 次，其余方法默认 0 次 */
+  retries?: number;
+  /** 内部重试计数，调用方无需传递 */
+  _retryCount?: number;
 }
 
-export async function api<T = any>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, params, signal, headers = {}, isRetry = false } = opts;
-  let url = BASE + path;
+const DEFAULT_TIMEOUT_MS = 30000;
+const inflightGets = new Map<string, Promise<unknown>>();
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function buildRequestUrl(path: string, params?: RequestOptions['params']): string {
+  let url = BASE + path;
   if (params) {
     const qs = Object.entries(params)
       .filter(([, v]) => v !== undefined && v !== '')
@@ -177,6 +185,28 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
       .join('&');
     if (qs) url += `?${qs}`;
   }
+  return url;
+}
+
+/** 公共 API 入口：为幂等 GET 提供并发去重，避免页面多处同时挂载时重复请求后端。 */
+export function api<T = any>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const method = opts.method || 'GET';
+  if (method !== 'GET') return apiRequest<T>(path, opts);
+  const url = buildRequestUrl(path, opts.params);
+  const existing = inflightGets.get(url);
+  if (existing) return existing as Promise<T>;
+  const request = apiRequest<T>(path, opts).finally(() => inflightGets.delete(url));
+  inflightGets.set(url, request);
+  return request;
+}
+
+async function apiRequest<T = any>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const {
+    method = 'GET', body, signal, headers = {}, isRetry = false,
+    timeoutMs = DEFAULT_TIMEOUT_MS, _retryCount = 0,
+  } = opts;
+  const retries = opts.retries ?? (method === 'GET' ? 1 : 0);
+  const url = buildRequestUrl(path, opts.params);
 
   const token = getToken();
   const requestHeaders: Record<string, string> = {
@@ -185,19 +215,46 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
     ...headers,
   };
 
+  const controller = new AbortController();
+  const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  const onExternalAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
   let res: Response;
   try {
     res = await fetch(url, {
       method,
       headers: requestHeaders,
       body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal,
+      signal: controller.signal,
     });
   } catch (err: any) {
     if (err.name === 'AbortError') {
-      throw err;
+      if (signal?.aborted) throw err;
+      if (_retryCount < retries) {
+        await wait(300 * 2 ** _retryCount);
+        return apiRequest<T>(path, { ...opts, _retryCount: _retryCount + 1 });
+      }
+      throw new ApiError(50004, `请求超时（${Math.max(1, Math.round(timeoutMs / 1000))}s），请稍后重试`);
+    }
+    if (_retryCount < retries) {
+      await wait(300 * 2 ** _retryCount);
+      return apiRequest<T>(path, { ...opts, _retryCount: _retryCount + 1 });
     }
     throw new ApiError(50003, `网络请求失败: ${err?.message || '无法连接至服务器'}`);
+  } finally {
+    if (timer) clearTimeout(timer);
+    signal?.removeEventListener('abort', onExternalAbort);
+  }
+
+  // 网关类 5xx 对幂等请求自动退避重试，4xx 保持立即失败
+  if (!res.ok && res.status >= 500 && _retryCount < retries) {
+    await res.text().catch(() => undefined);
+    await wait(300 * 2 ** _retryCount);
+    return apiRequest<T>(path, { ...opts, _retryCount: _retryCount + 1 });
   }
 
   // 先读取原始文本，避免非 JSON 响应（500/502/空响应体）直接触发 JSON 语法异常
@@ -224,7 +281,7 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
       if (!isRetry && getRefreshToken()) {
         const newToken = await refreshAccessToken();
         if (newToken) {
-          return api<T>(path, { ...opts, isRetry: true });
+          return apiRequest<T>(path, { ...opts, isRetry: true });
         }
       }
 
@@ -244,7 +301,7 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
     if (!isRetry && getRefreshToken()) {
       const newToken = await refreshAccessToken();
       if (newToken) {
-        return api<T>(path, { ...opts, isRetry: true });
+        return apiRequest<T>(path, { ...opts, isRetry: true });
       }
     }
     handleAuthExpired();
@@ -570,7 +627,7 @@ export function uploadDocument(file: File, opts: { onProgress: (p: UploadProgres
 }
 
 /* ---------- 通用 SSE 缓冲区解析器（带 Last-Event-ID 记录与 JSON 容错） ---------- */
-async function readSSE(stream: ReadableStream<Uint8Array>, handlers: SSEHandlers, streamKey: string): Promise<void> {
+export async function readSSE(stream: ReadableStream<Uint8Array>, handlers: SSEHandlers, streamKey: string): Promise<void> {
   const reader = stream.getReader();
   const decoder = new TextDecoder('utf-8');
   let buf = '';
@@ -648,7 +705,8 @@ async function readSSE(stream: ReadableStream<Uint8Array>, handlers: SSEHandlers
     let eventId = '';
     const dataLines: string[] = [];
 
-    for (const line of block.split('\n')) {
+    // SSE 规范允许 CRLF 分帧；data 字段仅去除冒号后的一个可选空格，保留正文缩进
+    for (const line of block.split(/\r?\n/)) {
       if (line.startsWith(':')) {
         // 心跳注释行 : ping
         continue;
@@ -657,11 +715,11 @@ async function readSSE(stream: ReadableStream<Uint8Array>, handlers: SSEHandlers
       } else if (line.startsWith('event:')) {
         event = line.slice(6).trim();
       } else if (line.startsWith('data:')) {
-        dataLines.push(line.slice(5));
+        dataLines.push(line.slice(5).replace(/^ /, ''));
       }
     }
 
-    dispatch(event, dataLines.join('\n').trim(), eventId);
+    dispatch(event, dataLines.join('\n'), eventId);
   };
 
   try {
@@ -675,7 +733,10 @@ async function readSSE(stream: ReadableStream<Uint8Array>, handlers: SSEHandlers
       }
 
       buf += decoder.decode(value, { stream: true });
-      const blocks = buf.split('\n\n');
+      if (buf.length > 4 * 1024 * 1024) {
+        throw new ApiError(50001, 'SSE 响应块超过安全上限，已中断连接');
+      }
+      const blocks = buf.split(/\r?\n\r?\n/);
       buf = blocks.pop() || '';
 
       blocks.forEach(processBlock);

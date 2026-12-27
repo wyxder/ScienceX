@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import { api } from '../api/client';
 import type { ProjectItem } from '../types';
 
@@ -86,18 +86,18 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     });
   }, [currentProject, selectProject]);
 
+  const value = useMemo(() => ({
+    projects,
+    currentProject,
+    loading,
+    loadProjects,
+    selectProject,
+    createProject,
+    deleteProject,
+  }), [projects, currentProject, loading, loadProjects, selectProject, createProject, deleteProject]);
+
   return (
-    <ProjectContext.Provider
-      value={{
-        projects,
-        currentProject,
-        loading,
-        loadProjects,
-        selectProject,
-        createProject,
-        deleteProject,
-      }}
-    >
+    <ProjectContext.Provider value={value}>
       {children}
     </ProjectContext.Provider>
   );

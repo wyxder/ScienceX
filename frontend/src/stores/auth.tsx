@@ -2,7 +2,7 @@
    ScienceX 认证 Store（Context + 内存/Session 协同 + 事件总线）
    遵循 F2/F3/F4：强类型定义、静默续期与友好回跳
    ============================================================ */
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, getToken, setToken, clearToken } from '../api/client';
 import type { User, AuthResponse } from '../types';
 
@@ -99,11 +99,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.location.hash = '/login';
   };
 
-  return (
-    <Ctx.Provider value={{ user, loading, login, register, logout, refresh }}>
-      {children}
-    </Ctx.Provider>
-  );
+  // Context value 记忆化：避免 Provider 每次渲染都让全部消费组件重渲染
+  const value = useMemo(() => ({ user, loading, login, register, logout, refresh }), [user, loading]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export const useAuth = () => useContext(Ctx);

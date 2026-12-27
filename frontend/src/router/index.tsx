@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from '../stores/auth';
 import { PageLoading } from '../components/ui';
-import ErrorBoundary from '../components/ErrorBoundary';
+
 import AppLayout from '../layouts/AppLayout';
 
 const Landing = lazy(() => import('../pages/Landing'));
@@ -36,9 +36,8 @@ function Guard({ children }: { children: JSX.Element }) {
 export default function Router() {
   return (
     <HashRouter>
-      {/* 顶层错误边界：兜底外壳之外（Landing / Login）的渲染异常（F5） */}
-      <ErrorBoundary>
-        <Suspense fallback={<PageLoading />}>
+      {/* 错误边界统一由 App.tsx 的 ui.ErrorBoundary 提供，避免两套兜底行为不一致 */}
+      <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/landing" element={<Landing />} />
@@ -60,8 +59,7 @@ export default function Router() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        </Suspense>
-      </ErrorBoundary>
+      </Suspense>
     </HashRouter>
   );
 }

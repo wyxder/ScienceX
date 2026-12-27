@@ -1,5 +1,5 @@
 /* 通用 UI 组件库 */
-import { createContext, useCallback, useContext, useEffect, useRef, useState, Component, type ErrorInfo, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, Component, type ErrorInfo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import Icon, { type IconName } from './Icon';
 
 /* ---------- Toast ---------- */
@@ -48,10 +48,34 @@ export function Modal({
   footer?: ReactNode;
   width?: string;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    if (open) window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
+    if (!open) return;
+    // 打开时记录触发元素并聚焦首个可交互项，关闭时还原焦点，避免键盘用户丢失位置
+    const previous = document.activeElement as HTMLElement | null;
+    const getFocusable = () => Array.from(
+      panelRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+      ) || []
+    );
+    getFocusable()[0]?.focus();
+
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab') return;
+      const list = getFocusable();
+      if (!list.length) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener('keydown', h);
+    return () => {
+      window.removeEventListener('keydown', h);
+      previous?.focus?.();
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -64,7 +88,7 @@ export function Modal({
       aria-modal="true"
       aria-label={typeof title === 'string' ? title : '弹窗对话框'}
     >
-      <div className={width === 'lg' ? 'modal modal-lg' : 'modal'}>
+      <div ref={panelRef} className={width === 'lg' ? 'modal modal-lg' : 'modal'}>
         <div className="modal-head">
           <div className="modal-title">{title}</div>
           <button
@@ -223,9 +247,17 @@ export function LoadingBlock({ text = '数据加载中...' }: { text?: string })
 /* ---------- Tabs ---------- */
 export function Tabs({ tabs, active, onChange }: { tabs: { key: string; label: ReactNode }[]; active: string; onChange: (k: string) => void }) {
   return (
-    <div className="tabs">
+    <div className="tabs" role="tablist">
       {tabs.map((t) => (
-        <button key={t.key} className={`tab ${active === t.key ? 'active' : ''}`} onClick={() => onChange(t.key)}>{t.label}</button>
+        <button
+          key={t.key}
+          role="tab"
+          aria-selected={active === t.key}
+          className={`tab ${active === t.key ? 'active' : ''}`}
+          onClick={() => onChange(t.key)}
+        >
+          {t.label}
+        </button>
       ))}
     </div>
   );
@@ -233,14 +265,23 @@ export function Tabs({ tabs, active, onChange }: { tabs: { key: string; label: R
 
 /* ---------- Switch ---------- */
 export function Switch({ on, onChange }: { on: boolean; onChange?: (v: boolean) => void }) {
-  return <button className={`switch ${on ? 'on' : ''}`} onClick={() => onChange?.(!on)} aria-label="switch" />;
+  return (
+    <button
+      className={`switch ${on ? 'on' : ''}`}
+      role="switch"
+      aria-checked={on}
+      aria-label={on ? '已开启' : '已关闭'}
+      onClick={() => onChange?.(!on)}
+    />
+  );
 }
 
 /* ---------- Progress ---------- */
 export function Progress({ value, amber }: { value: number; amber?: boolean }) {
+  const percent = Math.min(100, Math.max(0, value));
   return (
-    <div className="progress">
-      <div className={`progress-bar ${amber ? 'amber' : ''}`} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+    <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+      <div className={`progress-bar ${amber ? 'amber' : ''}`} style={{ width: `${percent}%` }} />
     </div>
   );
 }
@@ -322,9 +363,23 @@ export function Dropdown({ trigger, children, align = 'right' }: { trigger: Reac
   }, []);
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <div onClick={() => setOpen((o) => !o)} style={{ cursor: 'pointer' }}>{trigger}</div>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((o) => !o); }
+          if (e.key === 'Escape') setOpen(false);
+        }}
+        style={{ cursor: 'pointer' }}
+      >
+        {trigger}
+      </div>
       {open && (
         <div
+          role="menu"
           className="anim-pop"
           style={{
             position: 'absolute', top: 'calc(100% + 6px)', [align]: 0, zIndex: 100, minWidth: 180,
@@ -341,9 +396,15 @@ export function Dropdown({ trigger, children, align = 'right' }: { trigger: Reac
 }
 
 export function DropdownItem({ icon, children, onClick, danger }: { icon?: IconName; children: ReactNode; onClick?: () => void; danger?: boolean }) {
+  const activate = () => onClick?.();
   return (
     <div
-      onClick={onClick}
+      role="menuitem"
+      tabIndex={0}
+      onClick={activate}
+      onKeyDown={(e: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
+      }}
       style={{
         display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px', borderRadius: 8,
         fontSize: 13, cursor: 'pointer', color: danger ? 'var(--red)' : 'var(--ink)',

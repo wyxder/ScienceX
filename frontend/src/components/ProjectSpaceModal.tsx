@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Icon from './Icon';
 import { useProject } from '../stores/project';
-import { useToast } from './ui';
+import { Confirm, useToast } from './ui';
 
 interface ProjectSpaceModalProps {
   open: boolean;
@@ -18,6 +18,7 @@ export function ProjectSpaceModal({ open, onClose }: ProjectSpaceModalProps) {
   const [formDesc, setFormDesc] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
   if (!open) return null;
 
@@ -44,13 +45,16 @@ export function ProjectSpaceModal({ open, onClose }: ProjectSpaceModalProps) {
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
+  const handleDelete = (id: string, name: string) => {
     if (projects.length <= 1) {
       return toast('至少保留一个课题空间项目', 'info');
     }
-    if (!window.confirm(`确定要彻底删除课题项目《${name}》吗？其关联的实验数据和研读记录将被清理。`)) {
-      return;
-    }
+    setPendingDelete({ id, name });
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    const { id, name } = pendingDelete;
     setDeletingId(id);
     try {
       await deleteProject(id);
@@ -59,6 +63,7 @@ export function ProjectSpaceModal({ open, onClose }: ProjectSpaceModalProps) {
       toast(err?.message || '删除项目失败', 'err');
     } finally {
       setDeletingId(null);
+      setPendingDelete(null);
     }
   };
 
@@ -356,6 +361,15 @@ export function ProjectSpaceModal({ open, onClose }: ProjectSpaceModalProps) {
           </button>
         </div>
       </div>
+
+      <Confirm
+        open={!!pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={confirmDelete}
+        title="删除课题项目"
+        text={`确定要彻底删除课题项目《${pendingDelete?.name || ''}》吗？其关联的实验数据和研读记录将被清理。`}
+        danger
+      />
     </div>
   );
 }

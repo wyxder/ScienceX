@@ -5,7 +5,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, chatStream, uploadDocument, type UploadProgress } from '../api/client';
 import Icon, { type IconName } from '../components/Icon';
-import { useToast } from '../components/ui';
+import { Modal, useToast } from '../components/ui';
 import { useAuth } from '../stores/auth';
 import { useIsMobile } from '../hooks/useIsMobile';
 import type { AgentMode, ChatMessage, Conversation, SkillItem } from '../types';
@@ -77,6 +77,8 @@ export default function Chat() {
   const [enhanceProgress, setEnhanceProgress] = useState<DockTask | null>(null);
   const [attachedDoc, setAttachedDoc] = useState<{ docId: string; title: string; sections: number; excerpt: string } | null>(null);
   const [addModelOpen, setAddModelOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<Conversation | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const uploadHandle = useRef<{ abort: () => void } | null>(null);
   const thinkTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -177,11 +179,23 @@ export default function Chat() {
     toast('会话已删除');
   };
 
-  const renameConv = async (id: string) => {
-    const title = prompt('重命名会话', convs?.find((c) => c.id === id)?.title || '');
-    if (title) {
-      await api(`/conversations/${id}`, { method: 'PATCH', body: { title } });
-      setConvs((x) => (x ? x.map((c) => (c.id === id ? { ...c, title } : c)) : []));
+  const renameConv = (id: string) => {
+    const target = convs?.find((c) => c.id === id);
+    if (!target) return;
+    setRenameTarget(target);
+    setRenameDraft(target.title || '');
+  };
+
+  const submitRename = async () => {
+    const title = renameDraft.trim();
+    if (!renameTarget || !title) return;
+    try {
+      await api(`/conversations/${renameTarget.id}`, { method: 'PATCH', body: { title } });
+      setConvs((x) => (x ? x.map((c) => (c.id === renameTarget.id ? { ...c, title } : c)) : []));
+      toast('会话已重命名');
+      setRenameTarget(null);
+    } catch (err: any) {
+      toast(err?.message || '重命名失败', 'err');
     }
   };
 
@@ -700,6 +714,28 @@ export default function Chat() {
         convId={activeConv}
         onMemoryChanged={() => api<{ total: number }>('/chat/memories').then((r) => setMemoryCount(r?.total || 4))}
       />
+
+      <Modal
+        open={!!renameTarget}
+        onClose={() => setRenameTarget(null)}
+        title="重命名会话"
+        footer={(
+          <>
+            <button className="btn btn-ghost" onClick={() => setRenameTarget(null)}>取消</button>
+            <button className="btn btn-primary" onClick={submitRename} disabled={!renameDraft.trim()}>保存</button>
+          </>
+        )}
+      >
+        <input
+          className="input"
+          value={renameDraft}
+          onChange={(e) => setRenameDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') submitRename(); }}
+          placeholder="请输入新的会话名称"
+          maxLength={100}
+          autoFocus
+        />
+      </Modal>
     </div>
   );
 }
