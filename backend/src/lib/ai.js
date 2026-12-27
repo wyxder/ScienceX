@@ -74,10 +74,24 @@ async function streamGatewayResponse(res, messages, {
   beforeStream,
   temperature = 0.3,
   maxTokens = 3200,
+  fallbackText = '',
 } = {}) {
   const gateway = require('./model-gateway');
-  const client = await gateway.createClient(model, userId);
+  let client = null;
+  try {
+    client = await gateway.createClient(model, userId);
+  } catch (error) {
+    if (fallbackText) {
+      await streamText(res, fallbackText, { model: 'local-extractive', fallback: true });
+      return null;
+    }
+    throw error;
+  }
   if (!client) {
+    if (fallbackText) {
+      await streamText(res, fallbackText, { model: 'local-extractive', fallback: true });
+      return null;
+    }
     const error = new Error('当前模型未配置密钥，无法生成真实回答');
     error.code = 'MODEL_NOT_CONFIGURED';
     error.publicMessage = '当前模型未配置密钥，无法生成真实回答';
@@ -87,6 +101,7 @@ async function streamGatewayResponse(res, messages, {
   sseStream(res);
   const messageId = store.id('msg');
   let sequence = 0;
+  let delivered = false;
   const sendWithId = (event, data) => {
     sequence += 1;
     if (!res.writableEnded) res.write(`id: ${sequence}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -97,7 +112,7 @@ async function streamGatewayResponse(res, messages, {
   try {
     const result = await client.streamChatCompletion(messages, {
       onThought: (text, full) => sendWithId('thought', { text, full }),
-      onDelta: (text) => sendWithId('delta', { text }),
+      onDelta: (text) => { delivered = true; sendWithId('delta', { text }); },
     }, { model: client.config.model, temperature, max_tokens: maxTokens, signal });
     const usage = result.usage || {};
     const tokens = Number.isFinite(usage.total_tokens)
@@ -116,6 +131,22 @@ async function streamGatewayResponse(res, messages, {
     res.end();
     return result;
   } catch (error) {
+    // 尚未输出正文时优先降级为本地抽取回答，确保用户任何提问都能得到可读响应
+    if (!delivered && fallbackText) {
+      sendWithId('fallback', {
+        code: 'MODEL_FALLBACK',
+        message: '模型暂不可用，已切换为基于原文的本地抽取回答',
+        degraded: true,
+        retryable: true,
+      });
+      sendWithId('delta', { text: fallbackText });
+      sendWithId('done', {
+        message_id: messageId, model: 'local-extractive', tokens: 0,
+        usage_status: 'unreported', fallback: true, mode: 'fallback',
+      });
+      res.end();
+      return null;
+    }
     sendWithId('error', {
       code: error.code || 'MODEL_STREAM_FAILED',
       message: error.publicMessage || error.message || '模型生成失败',

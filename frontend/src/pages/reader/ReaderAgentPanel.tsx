@@ -178,7 +178,15 @@ export default function ReaderAgentPanel({ docId, isMobile, widthPercent, draggi
   /* 发送 Agent 提问：携带完整多轮对话历史，基于当前文献解析结果作答 */
   const sendChat = async () => {
     let q = chatInput.trim();
-    if (!q || chatting || !docId) return;
+    if (chatting) return;
+    if (!docId) {
+      toast('请先从左侧选择或导入一篇文献', 'info');
+      return;
+    }
+    if (!q) {
+      toast('请输入要提问的内容', 'info');
+      return;
+    }
     if (attachedDoc) {
       q = `[已附加参考文件: ${attachedDoc.name}] ${q}`;
     }
@@ -201,6 +209,9 @@ export default function ReaderAgentPanel({ docId, isMobile, widthPercent, draggi
           onDelta: (t) =>
             setChatMsgs((m) => m.map((x, i) => (i === m.length - 1 ? { ...x, content: x.content + t } : x))),
           onReference: (r) => setReferences((x) => [...x.filter((i) => i.chunk_id !== r.chunk_id), r]),
+          onFallback: (details) => {
+            toast(details?.message || '模型暂不可用，已切换为基于原文的本地抽取回答', 'info');
+          },
           onDone: () => {
             setChatMsgs((m) => m.map((x, i) => (i === m.length - 1 ? { ...x, streaming: false } : x)));
             setChatting(false);
@@ -218,6 +229,15 @@ export default function ReaderAgentPanel({ docId, isMobile, widthPercent, draggi
         controller.signal,
         selectedModelId
       );
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        setChatMsgs((m) => m.map((x, i) => (
+          i === m.length - 1 && !x.content
+            ? { ...x, streaming: false, content: `> 回答失败：${err?.message || '请稍后重试'}` }
+            : x
+        )));
+        toast(err?.message || '对话失败，请重试', 'err');
+      }
     } finally {
       if (chatAbortRef.current === controller) chatAbortRef.current = null;
       setChatting(false);

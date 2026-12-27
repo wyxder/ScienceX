@@ -142,8 +142,10 @@ function cv(ct = '') {
 router.get('/documents/:id', auth, (req, res) => {
   const doc = store.documents.find((d) => d.id === req.params.id && canAccess(d, req.user.id));
   if (!doc) return errors.notFound(res, '文档不存在');
-  const { rag_chunks, ...publicDoc } = doc;
-  ok(res, publicDoc);
+  const { rag_chunks, mindmap, seven_summary, ...publicDoc } = doc;
+  // 仅返回真实分析任务生成的结果：历史演示种子自带的 mindmap/seven_summary 不得冒充解析结果
+  if (!doc.analysis_meta) return ok(res, publicDoc);
+  return ok(res, { ...publicDoc, mindmap, seven_summary });
 });
 
 router.delete('/documents/:id', auth, (req, res) => {
@@ -244,6 +246,49 @@ function buildDocumentFulltext(doc, maxChars = 30000) {
   return text.slice(0, maxChars);
 }
 
+/** 本地抽取式回答：模型未配置或调用失败时，从原文句子中检索依据，保证任何问题都有回复 */
+function buildExtractiveAnswer(doc, query, retrieval = { items: [] }) {
+  const sentences = [];
+  const pushText = (text, section = '正文') => {
+    String(text || '')
+      .split(/(?<=[。！？!?；;.])\s*/)
+      .map((value) => value.replace(/\s+/g, ' ').trim())
+      .filter((value) => value.length >= 8)
+      .forEach((value) => sentences.push({ text: value, section }));
+  };
+  (retrieval.items || []).forEach((item) => pushText(item.text || item.content, item.section || '检索片段'));
+  (doc.structured?.sections || []).forEach((section) => {
+    (section.paragraphs || []).forEach((paragraph) => pushText(typeof paragraph === 'string' ? paragraph : paragraph?.text, section.title));
+  });
+  if (!sentences.length) pushText(doc.abstract || doc.title, '摘要');
+
+  const terms = String(query || '').toLowerCase().match(/[\u4e00-\u9fff]{2,}|[a-z][a-z0-9-]{2,}/g) || [];
+  const scored = sentences
+    .map((sentence) => ({
+      ...sentence,
+      score: terms.reduce((sum, term) => sum + (sentence.text.toLowerCase().includes(term) ? 1 : 0), 0),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .filter((sentence) => sentence.score > 0)
+    .slice(0, 5);
+
+  const header = [
+    '### 基于论文原文的回答（本地抽取模式）',
+    '',
+    '> 当前模型未配置或暂不可用，以下内容由论文原文自动检索生成，未经大模型改写；请以原文为准。',
+    '',
+    `**问题**：${String(query || '文档核心内容').slice(0, 200)}`,
+    '',
+  ].join('\n');
+
+  if (!scored.length) {
+    return `${header}**文档概要**：${String(doc.abstract || doc.title || '当前文档暂无可读摘要').slice(0, 320)}\n\n`
+      + '未在正文中检索到与该问题直接对应的句子，建议换用更具体的关键词（如方法名、数据集、指标名），或配置模型密钥后获得完整语义回答。';
+  }
+  const evidence = scored.map((sentence, index) => `${index + 1}. （${sentence.section}）${sentence.text}`).join('\n\n');
+  return `${header}**原文依据**：\n\n${evidence}\n\n以上为原文相关段落抽取结果；如需跨段推理与总结，请配置可用模型后重试。`;
+}
+
 /* ---------- 论文问答（真实模型流式 + 全文上下文 + 引用溯源） REQ-READ-03 ---------- */
 router.post('/documents/:id/chat', auth, asyncHandler(async (req, res) => {
   const doc = store.documents.find((d) => d.id === req.params.id && canAccess(d, req.user.id));
@@ -290,9 +335,16 @@ router.post('/documents/:id/chat', auth, asyncHandler(async (req, res) => {
       : basePromptMessages;
     const retrievalMode = useFulltext ? 'fulltext' : retrieval.mode;
     const retrievalDegraded = useFulltext ? false : retrieval.degraded;
+    const fallbackText = buildExtractiveAnswer(doc, query, retrieval);
 
     doc.rag_chunks = chunks;
     await store.persist();
+
+    // 模型未配置时不阻塞用户：直接返回基于原文的本地抽取回答，保证任何输入都有响应
+    if (!gateway.enabled(model, req.user.id)) {
+      await ai.streamText(res, fallbackText, { model: 'local-extractive', fallback: true, retrieval });
+      return;
+    }
     try {
       await ai.streamGatewayResponse(res, promptMessages, {
         model,
@@ -300,6 +352,7 @@ router.post('/documents/:id/chat', auth, asyncHandler(async (req, res) => {
         signal: abort.signal,
         temperature: 0.2,
         maxTokens: 2600,
+        fallbackText,
         beforeStream: (send) => retrieval.items.forEach((c) => send('reference', {
           doc_id: doc.id, chunk_id: c.id, page: c.page, section: c.section,
           page_verified: c.page_verified, title: doc.title, text: c.text, score: c.score,

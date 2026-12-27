@@ -409,7 +409,14 @@ export async function docChatStream(docId: string, messages: DocChatMessage[], h
     });
 
     if (!res.ok || !res.body) {
-      handlers.onError?.(`文献问答服务错误 [${res.status}]`);
+      let detail = `文献问答服务错误 [${res.status}]`;
+      try {
+        const payload = await res.json();
+        detail = payload?.message || detail;
+      } catch {
+        /* 非 JSON 错误响应保留状态码提示 */
+      }
+      handlers.onError?.(detail);
       return;
     }
 

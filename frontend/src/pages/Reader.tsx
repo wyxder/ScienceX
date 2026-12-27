@@ -208,11 +208,9 @@ export default function Reader() {
     }
   };
 
-  /* 点击 Tab 时若当前文献尚未生成分析结果，自动触发真实知识解析 */
+  /* 切换分析 Tab 只改变视图；知识解析必须由用户点击「生成知识解析」按钮显式触发 */
   const handleTabSelect = (tabKey: MidTab) => {
     setMidTab(tabKey);
-    if (tabKey === 'mindmap' && (!doc?.mindmap || !doc?.analysis_meta)) analyze();
-    if (tabKey === 'seven' && (!doc?.seven_summary || !doc?.analysis_meta)) analyze();
   };
 
   /* 段落精翻（同步到中栏翻译面板） */
