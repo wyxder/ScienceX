@@ -24,7 +24,7 @@ interface AgentChatMsg {
 }
 
 const INITIAL_GREETING =
-  '您好！我是您的 **论文精读 Agent**。我已经深度解析了当前文献的全文架构、公式推导、消融实验与引用网络。\n\n您可以向我提出任何关于**方法创新点、公式细节、基线对比或实验复现**的问题，也支持使用下方 **语音输入 🎙** 或 **上传补充附件 📎** 协同研读！';
+  '您好！我是您的 **论文精读 Agent**。我会基于当前文献的**结构化解析正文**回答问题，覆盖方法、公式、实验与结论；正文未提及或解析不完整的内容会明确说明。\n\n您可以提出关于**方法创新点、公式细节、基线对比或实验复现**的问题，也支持使用下方 **语音输入 🎙** 或 **上传补充附件 📎** 协同研读。';
 
 export default function ReaderAgentPanel({ docId, isMobile, widthPercent, dragging }: ReaderAgentPanelProps) {
   const toast = useToast();
@@ -42,9 +42,10 @@ export default function ReaderAgentPanel({ docId, isMobile, widthPercent, draggi
   const chatBottom = useRef<HTMLDivElement>(null);
   const chatAbortRef = useRef<AbortController | null>(null);
 
-  /* 底座模型选择状态 */
+  /* 底座模型选择状态：界面展示名称，请求传后端模型 id */
   const [selectedModel, setSelectedModel] = useState('DeepSeek V4.1 Flash');
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const selectedModelId = AI_MODELS.find((m) => m.name === selectedModel)?.id || 'm-deepseek-flash';
   const modelMenuRef = useRef<HTMLDivElement>(null);
 
   /* 语音输入状态 */
@@ -174,7 +175,7 @@ export default function ReaderAgentPanel({ docId, isMobile, widthPercent, draggi
     }
   };
 
-  /* 发送 Agent 提问 */
+  /* 发送 Agent 提问：携带完整多轮对话历史，基于当前文献解析结果作答 */
   const sendChat = async () => {
     let q = chatInput.trim();
     if (!q || chatting || !docId) return;
@@ -187,11 +188,15 @@ export default function ReaderAgentPanel({ docId, isMobile, widthPercent, draggi
     const controller = new AbortController();
     chatAbortRef.current = controller;
     const aiMsg: AgentChatMsg = { role: 'assistant', content: '', streaming: true };
+    const history = chatMsgs
+      .filter((m) => !m.streaming && m.content.trim() && m.content !== INITIAL_GREETING)
+      .slice(-8)
+      .map((m) => ({ role: m.role, content: m.content.slice(0, 3000) }));
     setChatMsgs((m) => [...m, { role: 'user', content: q }, aiMsg]);
     try {
       await docChatStream(
         docId,
-        [{ role: 'user', content: q }],
+        [...history, { role: 'user', content: q }],
         {
           onDelta: (t) =>
             setChatMsgs((m) => m.map((x, i) => (i === m.length - 1 ? { ...x, content: x.content + t } : x))),
@@ -200,13 +205,18 @@ export default function ReaderAgentPanel({ docId, isMobile, widthPercent, draggi
             setChatMsgs((m) => m.map((x, i) => (i === m.length - 1 ? { ...x, streaming: false } : x)));
             setChatting(false);
           },
-          onError: () => {
+          onError: (msg) => {
             setChatting(false);
-            toast('对话失败，请重试', 'err');
+            setChatMsgs((m) => m.map((x, i) => (
+              i === m.length - 1 && !x.content
+                ? { ...x, streaming: false, content: `> 模型调用失败：${msg || '请稍后重试'}` }
+                : i === m.length - 1 ? { ...x, streaming: false } : x
+            )));
+            toast(msg || '对话失败，请重试', 'err');
           },
         },
         controller.signal,
-        selectedModel
+        selectedModelId
       );
     } finally {
       if (chatAbortRef.current === controller) chatAbortRef.current = null;

@@ -6,7 +6,7 @@ import DocViewer, { detectKind, type ParseMeta } from '../components/DocViewer';
 import Icon from '../components/Icon';
 import { Mindmap } from '../components/viz';
 import { CitationGraph3D } from '../components/CitationGraph3D';
-import { useToast } from '../components/ui';
+import { Confirm, useToast } from '../components/ui';
 import { TaskRunner } from '../components/TaskRunner';
 import ImmersiveReader from './reader/ImmersiveReader';
 import { CodeReproductionViewer } from './reader/CodeReproductionViewer';
@@ -15,7 +15,7 @@ import ReaderImportModal, { type ReaderImportPayload } from './reader/ReaderImpo
 import { useIsMobile } from '../hooks/useIsMobile';
 import {
   DEFAULT_BILINGUAL_SECTIONS,
-  DEFAULT_SEVEN_SECTIONS,
+
   SEVEN_COLORS,
   readAsBase64,
   type LeftMode,
@@ -31,6 +31,7 @@ export default function Reader() {
   const [midTab, setMidTab] = useState<MidTab>('reproduce'); // 默认展示代码复现界面
   const [task, setTask] = useState<{ id: string; title: string } | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<any | null>(null);
   const [leftMode, setLeftMode] = useState<LeftMode>('file'); // 默认展示「原文档」源文件预览（与导入后行为一致）
   const [fileMap, setFileMap] = useState<Record<string, { url: string; name: string }>>({});
   /* 原文档兜底：无真实源文件（内置演示文献等）时，由结构化解析结果构造 Markdown 预览，保证「原文档」视图始终有内容 */
@@ -105,9 +106,7 @@ export default function Reader() {
   );
 
   /* 删除课题文献库中的文献（仅从列表移除；若删除的是当前研读文献则自动切换到剩余第一篇） */
-  const removeDoc = async (d: any, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!window.confirm(`确定要从课题文献库删除《${d.title}》吗？删除后不可恢复。`)) return;
+  const performRemoveDoc = async (d: any) => {
     try {
       await api(`/documents/${d.id}`, { method: 'DELETE' });
       const rest = (docs || []).filter((x) => x.id !== d.id);
@@ -122,7 +121,14 @@ export default function Reader() {
       toast(`已删除《${d.title}》`, 'ok');
     } catch (error: any) {
       toast(error?.message || '删除失败，请重试', 'err');
+    } finally {
+      setPendingDelete(null);
     }
+  };
+
+  const removeDoc = (d: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setPendingDelete(d);
   };
 
   useEffect(() => {
@@ -191,27 +197,22 @@ export default function Reader() {
     };
   }, [dragging, splitA, splitB]);
 
-  /* 结构化全部分析任务 */
-  const analyze = async (silent = false) => {
-    if (!docId) return;
+  /* 结构化知识解析任务：基于解析正文真实生成，结果写回文档 */
+  const analyze = async () => {
+    if (!docId || task) return;
     try {
       const r = await api<{ task_id: string }>(`/documents/${docId}/analyze`, { method: 'POST', body: { mode: 'all' } });
-      if (!silent) {
-        setTask({ id: r.task_id, title: '结构化深度分析（思维导图 + 七段总结 + 引用拓扑）' });
-      }
-    } catch {
-      // 容灾模式
+      setTask({ id: r.task_id, title: '知识解析（思维导图 + 七段总结）' });
+    } catch (error: any) {
+      toast(error?.message || '知识解析启动失败，请重试', 'err');
     }
   };
 
-  /* 点击Tab自动分析并显示结果 */
+  /* 点击 Tab 时若当前文献尚未生成分析结果，自动触发真实知识解析 */
   const handleTabSelect = (tabKey: MidTab) => {
     setMidTab(tabKey);
-    if (tabKey !== 'translate') {
-      if (!doc?.mindmap || !doc?.seven_summary || !doc?.citation_graph) {
-        analyze(true);
-      }
-    }
+    if (tabKey === 'mindmap' && (!doc?.mindmap || !doc?.analysis_meta)) analyze();
+    if (tabKey === 'seven' && (!doc?.seven_summary || !doc?.analysis_meta)) analyze();
   };
 
   /* 段落精翻（同步到中栏翻译面板） */
@@ -316,14 +317,15 @@ export default function Reader() {
     );
   }
 
-  /* 当前渲染的七段总结数组 */
+  /* 当前渲染的七段总结数组：只展示本次真实知识解析生成的内容，不再回退演示文案 */
+  const hasAnalysis = Boolean(doc?.analysis_meta);
   const activeSevenSummary =
-    doc?.seven_summary && doc.seven_summary.length >= 7
+    hasAnalysis && doc?.seven_summary && doc.seven_summary.length >= 7
       ? doc.seven_summary.map((s: any, idx: number) => ({
-          key: s.key || DEFAULT_SEVEN_SECTIONS[idx]?.key || `阶段 ${idx + 1}`,
+          key: s.key || `阶段 ${idx + 1}`,
           text: s.text || s.content,
         }))
-      : DEFAULT_SEVEN_SECTIONS;
+      : [];
 
   return (
     <div
@@ -817,38 +819,25 @@ export default function Reader() {
                     <Icon name="download" size={13} /> 导出导图
                   </button>
                 </div>
-                {doc?.mindmap ? (
+                {doc?.mindmap && hasAnalysis ? (
                   <div style={{ background: '#ffffff', borderRadius: 14, padding: 12, border: '1px solid var(--line)', flex: 1, minHeight: isMobile ? 360 : 560, display: 'flex', flexDirection: 'column' }}>
                     <Mindmap data={doc.mindmap} />
                   </div>
                 ) : (
-                  <div style={{ background: '#ffffff', borderRadius: 14, padding: 16, border: '1px solid var(--line)', flex: 1, minHeight: isMobile ? 360 : 560, display: 'flex', flexDirection: 'column' }}>
-                    <div className="row g-2 items-center mb-2">
-                      <span className="dot dot-green dot-pulse" />
-                      <span className="text-small fw-bold">已自动基于左侧文献完成架构切片与思维导图生成</span>
+                  <div className="empty" style={{ flex: 1, minHeight: isMobile ? 360 : 560, background: '#ffffff', borderRadius: 14, border: '1px solid var(--line)' }}>
+                    <div className="empty-ic">
+                      <Icon name="branch" size={30} />
                     </div>
-                    <Mindmap
-                      data={{
-                        title: doc?.title || '论文核心架构',
-                        children: [
-                          {
-                            title: '一、研究背景与理论基石',
-                            children: [{ title: '传统时序架构并行瓶颈与显存制约' }],
-                          },
-                          {
-                            title: '二、核心创新：自注意力与结构拓扑',
-                            children: [
-                              { title: '纯自注意力算子设计' },
-                              { title: '动作单元 (AU) 拓扑跨层对齐机制' },
-                            ],
-                          },
-                          {
-                            title: '三、实验对比与消融论证',
-                            children: [{ title: 'WMT 机器翻译与 CASME II 取得双重 SOTA' }],
-                          },
-                        ],
-                      }}
-                    />
+                    <div className="text-small">
+                      {task ? '正在基于论文解析正文生成思维导图…' : '尚未生成思维导图'}
+                      <br />
+                      解析结果将直接取自当前文献正文，不包含演示占位内容
+                    </div>
+                    {!task && (
+                      <button className="btn btn-primary btn-sm mt-2" onClick={analyze}>
+                        <Icon name="zap" size={13} /> 生成知识解析
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -893,7 +882,24 @@ export default function Reader() {
                   </div>
                 </div>
 
-                {/* 七段式总结卡片列表 */}
+                {/* 七段式总结卡片列表：只展示真实解析生成内容 */}
+                {activeSevenSummary.length === 0 ? (
+                  <div className="empty" style={{ minHeight: 260, background: '#ffffff', borderRadius: 14, border: '1px solid var(--line)' }}>
+                    <div className="empty-ic">
+                      <Icon name="doc" size={30} />
+                    </div>
+                    <div className="text-small">
+                      {task ? '正在基于论文解析正文生成七段总结…' : '尚未生成七段总结'}
+                      <br />
+                      内容严格取自当前文献正文，不再展示演示占位文案
+                    </div>
+                    {!task && (
+                      <button className="btn btn-primary btn-sm mt-2" onClick={analyze}>
+                        <Icon name="zap" size={13} /> 生成知识解析
+                      </button>
+                    )}
+                  </div>
+                ) : (
                 <div className="col g-2 stagger">
                   {activeSevenSummary.map((item: any, idx: number) => {
                     const stripeColor = SEVEN_COLORS[idx % SEVEN_COLORS.length];
@@ -945,6 +951,7 @@ export default function Reader() {
                     );
                   })}
                 </div>
+                )}
               </div>
             )}
 
@@ -1034,7 +1041,18 @@ export default function Reader() {
           setTask(null);
           if (docId) loadDoc(docId);
         }}
-        onDone={() => {}}
+        onDone={() => {
+          if (docId) loadDoc(docId);
+        }}
+      />
+
+      <Confirm
+        open={!!pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={() => { if (pendingDelete) performRemoveDoc(pendingDelete); }}
+        title="删除文献"
+        text={`确定要从课题文献库删除《${pendingDelete?.title || ''}》吗？删除后不可恢复。`}
+        danger
       />
     </div>
   );
